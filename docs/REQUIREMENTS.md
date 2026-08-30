@@ -5,8 +5,7 @@ Version 1.0 · Status: ready for implementation · Audience: implementer + revie
 A per-turn time tracker for the board game *Root* (Leder Games). Static site: plain
 `index.html` + CSS + JS served from a local HTTP server. No backend, no build step, no npm
 dependencies, no external network calls at runtime. Primary target is a phone lying on or
-held over a table — iOS Safari 16.4+ and Android Chrome 110+. Desktop browsers must work but
-are not the design target.
+held over a table — iOS Safari 16.4+ and Android Chrome 110+. Desktop browsers must work but are not the design target.
 
 ---
 
@@ -39,8 +38,7 @@ player, Root faction seat identities, pause, single-step undo, low-time and zero
 4. No simultaneous/chess-clock mode (only one clock runs at a time).
 5. No per-action or per-phase sub-timers (e.g. Birdsong/Daylight/Evening).
 6. No game history beyond the single most recent game; no multi-game archive.
-7. No service worker, offline install prompt, or app-store packaging. (A `manifest.json` may
-   be added later; it is not required and must not be a dependency.)
+7. No service worker, offline install prompt, or app-store packaging. (A `manifest.json` may be added later; it is not required and must not be a dependency.)
 8. No localization; English only. No theming beyond the required light/dark support.
 9. No file downloads or exports (see §11.4 — summary is copied to clipboard as text).
 10. No spectator/second-screen mode.
