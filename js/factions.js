@@ -48,14 +48,14 @@ export const PAPER = '#FFFFFF';
  * @type {ReadonlyArray<Readonly<Faction>>}
  */
 export const FACTIONS = Object.freeze([
-  Object.freeze({ id: 1, name: 'Marquise de Cat', box: 'Base', colorName: 'Orange', colorHex: '#E07B18', fgHex: INK, glyph: 'MC' }),
-  Object.freeze({ id: 2, name: 'Eyrie Dynasties', box: 'Base', colorName: 'Blue', colorHex: '#3B7DD8', fgHex: INK, glyph: 'ED' }),
+  Object.freeze({ id: 1, name: 'Marquise de Cat', box: 'Base', colorName: 'Orange', colorHex: '#F07418', fgHex: INK, glyph: 'MC' }),
+  Object.freeze({ id: 2, name: 'Eyrie Dynasties', box: 'Base', colorName: 'Blue', colorHex: '#1B4DA8', fgHex: INK, glyph: 'ED' }),
   Object.freeze({ id: 3, name: 'Woodland Alliance', box: 'Base', colorName: 'Green', colorHex: '#33C63A', fgHex: INK, glyph: 'WA' }),
   Object.freeze({ id: 4, name: 'Vagabond', box: 'Base', colorName: 'Light gray', colorHex: '#9A9AA3', fgHex: PAPER, glyph: 'VB' }),
   Object.freeze({ id: 5, name: 'Vagabond (2)', box: 'Base', colorName: 'Dark gray', colorHex: '#5A5A63', fgHex: INK, glyph: 'V2' }),
-  Object.freeze({ id: 6, name: 'Lizard Cult', box: 'Riverfolk', colorName: 'Yellow', colorHex: '#E3C21A', fgHex: INK, glyph: 'LC' }),
-  Object.freeze({ id: 7, name: 'Riverfolk Company', box: 'Riverfolk', colorName: 'Teal', colorHex: '#0E9AAE', fgHex: INK, glyph: 'RC' }),
-  Object.freeze({ id: 8, name: 'Underground Duchy', box: 'Underworld', colorName: 'Navy', colorHex: '#2E2A8C', fgHex: PAPER, glyph: 'UD' }),
+  Object.freeze({ id: 6, name: 'Lizard Cult', box: 'Riverfolk', colorName: 'Yellow', colorHex: '#E3E82A', fgHex: INK, glyph: 'LC' }),
+  Object.freeze({ id: 7, name: 'Riverfolk Company', box: 'Riverfolk', colorName: 'Teal', colorHex: '#0ECADE', fgHex: INK, glyph: 'RC' }),
+  Object.freeze({ id: 8, name: 'Underground Duchy', box: 'Underworld', colorName: 'Pink', colorHex: '#F6B3B0', fgHex: PAPER, glyph: 'UD' }),
   Object.freeze({ id: 9, name: 'Corvid Conspiracy', box: 'Underworld', colorName: 'Black-purple', colorHex: '#7A3FB0', fgHex: PAPER, glyph: 'CC' }),
   Object.freeze({ id: 10, name: 'Lord of the Hundreds', box: 'Marauders', colorName: 'Dark red', colorHex: '#A8232B', fgHex: PAPER, glyph: 'LH' }),
   Object.freeze({ id: 11, name: 'Keepers in Iron', box: 'Marauders', colorName: 'Silver', colorHex: '#C6CBD2', fgHex: INK, glyph: 'KI' }),
