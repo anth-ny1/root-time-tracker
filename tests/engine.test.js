@@ -1165,7 +1165,7 @@ describe('turn flow, rounds, stats', () => {
     g = playTurn(g, T0 + 400 * SEC, 120 * SEC); // s1's second turn
     const stats = E.buildStats(g, T0 + 600 * SEC);
     assert.equal(stats.rows.length, 4);
-    assert.equal(stats.rounds, 1, 'one round completed; round 2 is still in progress');
+    assert.equal(stats.rounds, 2, 'the game is in round 2');
     for (const row of stats.rows) {
       if (row.turns === 0) assert.equal(row.avgPerTurnMs, null);
       else assert.equal(row.avgPerTurnMs, row.totalUsedMs / row.turns);
@@ -1184,30 +1184,28 @@ describe('turn flow, rounds, stats', () => {
     assert.equal(fresh.totalTrackedMs, 0);
   });
 
-  it('buildStats: rounds reports completed rounds, not the round in progress (AC38/M5)', () => {
+  it('buildStats: rounds reports the round the game is in, never below 1', () => {
     let g = newGame(4);
-    assert.equal(E.buildStats(g, T0).rounds, 0, 'nothing has been completed yet');
+    assert.equal(E.buildStats(g, T0).rounds, 1,
+      'a game that ends instantly still played round 1');
     let t = T0;
     for (let round = 1; round <= 3; round += 1) {
       for (let seat = 0; seat < 4; seat += 1) {
-        assert.equal(E.buildStats(g, t).rounds, round - 1, `mid round ${round}`);
+        assert.equal(E.buildStats(g, t).rounds, round, `mid round ${round}`);
         g = playTurn(g, t, 20 * SEC);
         t += 30 * SEC;
       }
     }
     assert.equal(g.round, 4, 'round 4 is on deck');
-    assert.equal(E.buildStats(g, t).rounds, 3, 'three full rounds of four seats');
-    assert.match(E.buildSummaryText(g, t), /^Root Turn Timer — 3 rounds, /);
-    // It does not creep up part-way through the next round.
+    assert.equal(E.buildStats(g, t).rounds, 4);
+    assert.match(E.buildSummaryText(g, t), /^Root Turn Timer — 4 rounds, /);
+    // It tracks the live round rather than lagging a pass behind it.
     const mid = ok(E.startTurn(g, t));
-    assert.equal(E.buildStats(mid, t + 5 * SEC).rounds, 3);
-    assert.equal(E.buildStats(ok(E.endTurn(mid, t + 5 * SEC)), t).rounds, 3);
-    // Singular wording after exactly one round.
-    let one = newGame(2);
-    one = playTurn(one, T0, SEC);
-    one = playTurn(one, T0 + 10 * SEC, SEC);
-    assert.equal(E.buildStats(one, T0 + 20 * SEC).rounds, 1);
-    assert.match(E.buildSummaryText(one, T0 + 20 * SEC), /^Root Turn Timer — 1 round, /);
+    assert.equal(E.buildStats(mid, t + 5 * SEC).rounds, 4);
+    // Singular wording when the game never left round 1.
+    const one = newGame(2);
+    assert.equal(E.buildStats(one, T0).rounds, 1);
+    assert.match(E.buildSummaryText(one, T0), /^Root Turn Timer — 1 round, /);
   });
 
   it('buildStats: longest single turn reports value, seat, and round', () => {
@@ -1235,10 +1233,13 @@ describe('turn flow, rounds, stats', () => {
     const text = E.buildSummaryText(g, T0 + 200 * SEC);
     const lines = text.split('\n');
     assert.equal(lines.length, 5, 'header + 3 seats + longest');
-    // Two of three seats have played, so no round is complete yet (AC38/M5).
-    assert.match(lines[0], /^Root Turn Timer — 0 rounds, \d+:\d\d total$/);
+    // Two of three seats have played, so the game is still in round 1.
+    assert.match(lines[0], /^Root Turn Timer — 1 round, \d+:\d\d total$/);
     for (const seat of g.seats) assert.ok(text.includes(seat.name), `${seat.name} missing`);
-    assert.match(lines[1], /Marquise de Cat\s+1 turns\s+0:20 used\s+0:20 avg\s+0 zeros/);
+    // Zeros and extra are gone; the bank already carries any granted time.
+    assert.match(lines[1], /Marquise de Cat\s+1 turns\s+0:20 used\s+0:20 avg\s+\d+:\d\d left$/);
+    assert.ok(!text.includes('zeros'), 'the zero column is gone');
+    assert.ok(!text.includes('extra'), 'extra is folded into the remaining time');
     assert.match(lines[3], /—/, 'a seat with no turns shows an em dash for avg');
     assert.match(lines[4], /^Longest turn: 0:45 — Eyrie Dynasties \(round 1\)$/);
     assert.equal(E.buildSummaryText(newGame(2), T0).split('\n').at(-1), 'Longest turn: —');

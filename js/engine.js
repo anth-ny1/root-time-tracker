@@ -1945,11 +1945,10 @@ export function buildStats(game, now) {
 
   const endedAt = game.endedAt === null ? now : game.endedAt;
   return {
-    // R5.4/AC38 ask for rounds *played*, not the round in progress. `round` is
-    // 1-based and increments on the wrap (R6.3), so exactly `round - 1` rounds
-    // have been completed at any moment: 3 after three full passes of the
-    // table, 0 while the first round is still going.
-    rounds: Math.max(0, game.round - 1),
+    // The round the game was in when it ended, not the count of completed
+    // passes. A game abandoned in its first round reports 1, because a round
+    // that was played in — however briefly — is a round that happened.
+    rounds: Math.max(1, game.round),
     wallClockMs: Math.max(0, Math.round(endedAt - game.gameStartedAt)),
     totalTrackedMs: game.seats.reduce((sum, s) => sum + s.totalUsedMs, 0) + inProgressUsed,
     rows,
@@ -1980,8 +1979,6 @@ export function buildSummaryText(game, now) {
       `${nameOf(row).padEnd(width)}  ${row.turns} turns  `
       + `${formatElapsed(row.totalUsedMs)} used  `
       + `${row.avgPerTurnMs === null ? '—' : formatElapsed(row.avgPerTurnMs)} avg  `
-      + `${row.zeroCount} zeros  `
-      + `${formatElapsed(row.grantedExtraMs)} extra  `
       + `${formatRemaining(row.bankLeftMs)} left`
     );
   }

@@ -329,9 +329,14 @@ explicitly resume. This prevents accidental time loss to menu browsing.
 ### 5.4 STATS / summary
 Reachable as a peek during play, and as the terminal screen after **End game**.
 
-- Header: total rounds played, wall-clock game duration, total tracked play time.
+- Header: the round the game was in when it ended (never below 1 — a game abandoned in
+  its first round played round 1), wall-clock game duration, total tracked play time.
 - Table, one row per seat, sorted by turn order: **Seat** (color + glyph + name) · **Turns** ·
-  **Total used** · **Avg/turn** · **Hit zero** (count) · **Extra granted** · **Bank left**.
+  **Total used** · **Avg/turn** · **Left**.
+  `Left` is the seat's remaining bank. Extra time granted is not a separate column: a grant
+  is added to the bank, so showing both counted the same minutes twice. `zeroCount` is still
+  tracked on the seat (undo and gap-restore un-count it) but is not displayed — how many
+  times a seat ran out is not a statistic anyone reads after the game.
 - Below: **Longest single turn** (value + seat + round).
 - Buttons: **Copy summary** (plain text to clipboard), **Rematch** (same seats, order, first
   player and settings; all banks and stats reset), **New game** (back to SETUP step 1),
@@ -741,9 +746,9 @@ Each item is independently verifiable by a reviewer with a phone and a stopwatch
     announced as "End turn for &lt;current seat name&gt;, button".
 37. Given the device is rotated mid-turn, then the layout reflows to two columns and the
     remaining time is continuous across the rotation (no reset, no jump).
-38. Given a completed game with 3 rounds of 4 seats, when **End game** is confirmed, then the
-    stats screen shows 3 rounds, 4 rows, and each row's Avg/turn equals its Total used divided
-    by its Turns.
+38. Given a completed game that reached round 4 with 4 seats, when **End game** is confirmed,
+    then the stats screen shows 4 rounds, 4 rows, and each row's Avg/turn equals its Total
+    used divided by its Turns. A game ended during round 1 shows 1.
 39. Given the stats screen, when **Rematch** is tapped, then the same seats, order, first
     player and settings are retained, all banks are 0, all stats are 0, and the round is 1.
 40. Given the play screen, then no network request of any kind is issued after the initial

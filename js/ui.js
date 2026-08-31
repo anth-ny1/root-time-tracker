@@ -735,8 +735,8 @@ export function renderStats(game, now, vs) {
     setText(tr.querySelector('.stats-row__total'), formatElapsed(row.totalUsedMs));
     setText(tr.querySelector('.stats-row__avg'),
       row.avgPerTurnMs === null ? '—' : formatElapsed(row.avgPerTurnMs));
-    setText(tr.querySelector('.stats-row__zeros'), String(row.zeroCount));
-    setText(tr.querySelector('.stats-row__extra'), formatElapsed(row.grantedExtraMs));
+    // One "Left" column: the bank already includes any extra time granted, so
+    // showing both was the same minutes counted twice.
     setText(tr.querySelector('.stats-row__bank'), formatRemaining(row.bankLeftMs));
     body.appendChild(tr);
   }
