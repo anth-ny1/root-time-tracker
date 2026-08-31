@@ -2004,3 +2004,177 @@ button, .seat-chip, #timer, .step-dot, #seat-band, #btn-primary,
   flex-direction: column;
   gap: var(--s2);
 }
+
+
+/* ══════════════════════════════════════════════════════════════════════════
+   18. HAND-INKED BLOBS
+
+   Root's components are line-art heavy: ink outlines with visible wobble
+   rather than geometric rules. These shapes are generated as superellipses
+   with per-vertex jitter, so no two are identical and none is a rounded
+   rectangle. Each blob is an inline <svg> — not a background image — so its
+   fill and stroke read the theme tokens and follow light/dark and the seat
+   colour without a second copy of the asset.
+
+   `preserveAspectRatio="none"` lets one shape stretch to whatever the text
+   needs; `vector-effect="non-scaling-stroke"` keeps the ink an even weight
+   while it does, which is the whole trick.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+/* Every .blob MUST establish a containing block — the art inside is
+   absolutely positioned, and without this it escapes to the screen. */
+.blob { position: relative; background: none !important; border: 0 !important; box-shadow: none !important; }
+.blob > .blob-art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+  pointer-events: none;
+  overflow: visible;
+}
+/* Four stacked layers make the stock look printed rather than filled:
+     __fill   the base colour, run through the fibre filter
+     __grain  a handful of flecks and inclusions
+     __shade  one wash: highlight at the top, shadow at the bottom
+     __ink    the outline, displaced slightly so it reads as drawn
+   Only __fill and __ink take colour from the theme; the middle two are
+   deliberately colour-agnostic so they work on parchment, stone and every
+   faction colour without a second set of tokens. */
+.blob > .blob-art .blob-art__fill {
+  fill: var(--blob-fill, var(--surface));
+  stroke: none;
+  filter: url(#rt-fibre);
+}
+.blob > .blob-art .blob-art__shade {
+  fill: url(#rt-wash);
+  stroke: none;
+  pointer-events: none;
+}
+.blob > .blob-art .blob-art__grain .blob-art__fleck {
+  fill: var(--blob-ink, var(--text));
+  opacity: .13;
+}
+.blob > .blob-art .blob-art__ink {
+  fill: none;
+  stroke: var(--blob-ink, var(--text));
+  stroke-width: 2.4;
+  vector-effect: non-scaling-stroke;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  filter: url(#rt-ink);
+}
+/* The wash and the fibre are texture, not information. A viewer who has asked
+   for less, or a browser that cannot filter, still gets the flat shape. */
+@media (prefers-reduced-transparency: reduce) {
+  .blob > .blob-art .blob-art__shade { display: none; }
+  .blob > .blob-art .blob-art__fill { filter: none; }
+}
+/* Everything the blob sits behind has to come forward over it. */
+.blob > *:not(.blob-art) { position: relative; z-index: 1; }
+/* A bare text node cannot be stacked above the absolutely positioned art,
+   so every blob's label is wrapped in one of these. */
+.blob__text { position: relative; z-index: 1; }
+
+/* Seat band: the blob IS the faction colour, and the label is the derived
+   readable shade, so the ink outline stays legible on every faction. */
+#seat-band.blob {
+  --blob-fill: var(--seat-color);
+  --blob-ink: var(--seat-fg);
+  /* The torn ends eat horizontal space, so the label needs to clear them. */
+  padding-inline: calc(var(--s4) + 14px);
+}
+
+/* Wizard headings hug their text rather than spanning the column. */
+.wizstep__title.blob,
+.stats__title.blob {
+  /* `fit-content` so the shape hugs the words: a banner that runs to the edge
+     of the column past a two-word heading reads as a bar, not as a blob. */
+  display: inline-block;
+  width: fit-content;
+  max-width: 100%;
+  padding: 6px 24px 9px;
+  margin-left: -2px;
+  --blob-fill: var(--surface);
+  --blob-ink: var(--text);
+}
+#round-pill.blob { padding: 6px 14px; --blob-fill: var(--surface-2); --blob-ink: var(--text-dim); }
+.stats__metric.blob { --blob-fill: var(--surface-2); --blob-ink: var(--text-dim); }
+
+/* The running text blurbs — reach readout, longest turn, closed-app banner,
+   toast — get the same drawn box as a card's rules text. Their own background
+   and border are dropped by `.blob`; padding has to come back so the words
+   clear the torn edge. */
+/* No padding here on purpose: each of these elements already has its own, and
+   overriding it collapsed the sticky reach bar into the footer. The torn edge
+   only reaches ~2px, so existing padding already clears it. */
+.blob--note { --blob-fill: var(--surface); --blob-ink: var(--text-dim); }
+/* It was a full-bleed bar when it had a flat background; as a drawn box it has
+   to sit inside the column, or its torn edges are clipped by the screen. */
+.reach.blob--note {
+  /* Lifted out of the scrolling step and parked directly above the footer.
+     Sticky positioning could not work here: the scroll container runs on
+     underneath the footer, so "stick to my bottom" meant "stick behind it".
+     `relative`, never `static`: the shape inside is absolutely positioned, and
+     a static parent lets it escape and stretch to the whole screen. */
+  position: relative;
+  flex: 0 0 auto;
+  width: 100%;
+  max-width: var(--col);
+  /* Two torn edges facing each other need real air between them. */
+  margin: 0 auto calc(var(--s5) + 8px);
+}
+#toast.blob--note { --blob-fill: var(--surface-2); --blob-ink: var(--text); }
+.reach.blob--note { --blob-fill: var(--surface); }
+/* The reach readout keeps its state colour in the ink rather than a left rule. */
+.reach.blob--note[data-level="low"] { --blob-ink: var(--warn); }
+.stats__longest.blob--note { --blob-ink: var(--accent); }
+
+/* ── Stone boxes ─────────────────────────────────────────────────────────────
+   The rules panel on a Root card: a pale stone slab with a dark ink edge. The
+   buttons that end a screen — Next, Start game, START/END TURN, Rematch — wear
+   it, so the thing you tap looks like a component rather than a web button. */
+:root {
+  --stone: #C6C1B4;
+  --stone-2: #B4AE9F;
+  --stone-ink: #2A2317;
+  --stone-text: #241D12;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --stone: #55574C;
+    --stone-2: #45473D;
+    --stone-ink: #E7E2CE;
+    --stone-text: #F2E9D3;
+  }
+}
+:root[data-theme="dark"] {
+  --stone: #55574C;
+  --stone-2: #45473D;
+  --stone-ink: #E7E2CE;
+  --stone-text: #F2E9D3;
+}
+.blob--stone {
+  --blob-fill: var(--stone);
+  --blob-ink: var(--stone-ink);
+  color: var(--stone-text);
+}
+.blob--stone:disabled, .blob--stone[aria-disabled="true"] { --blob-fill: var(--stone-2); opacity: .55; }
+.blob--stone:not(:disabled):active { --blob-fill: var(--stone-2); }
+/* The primary button keeps its size and its accent, but the accent now lives in
+   the label and a keyline rather than in a flat fill, so it reads as the same
+   material as the rest. */
+#btn-primary.blob--stone { color: var(--stone-text); }
+#app[data-phase="TURN_EXPIRED"] #btn-primary.blob--stone {
+  --blob-fill: var(--paper, #F2EDE2);
+  --blob-ink: var(--danger);
+  color: var(--danger);
+}
+
+/* The ink is decoration, not information: under reduced motion nothing here
+   moves anyway, but a forced-colours mode should drop the art entirely and
+   fall back to the plain surfaces underneath. */
+@media (forced-colors: active) {
+  .blob > .blob-art { display: none; }
+  .blob { border: 1px solid CanvasText !important; }
+}

@@ -548,7 +548,7 @@ export function renderPlay(game, now, vs) {
   const seat = currentSeat(game);
   const upNext = nextSeat(game);
 
-  setText(el('round-pill'), `ROUND ${game.round}`);
+  setText(el('round-pill-text'), `ROUND ${game.round}`);
   setAttr(el('round-pill'), 'aria-label', `Round ${game.round}`);
   renderTurnStrip(game, now);
 
@@ -714,7 +714,7 @@ export function renderStats(game, now, vs) {
   const stats = buildStats(game, now);
   const screen = el('screen-stats');
   if (screen) screen.dataset.mode = vs.statsMode;
-  setText(el('stats-title'), vs.statsMode === 'final' ? 'Final tally' : 'Stats so far');
+  setText(el('stats-title-text'), vs.statsMode === 'final' ? 'Final tally' : 'Stats so far');
   setText(el('stats-rounds'), String(stats.rounds));
   setText(el('stats-duration'), formatElapsed(stats.wallClockMs));
   setText(el('stats-tracked'), formatElapsed(stats.totalTrackedMs));
@@ -741,7 +741,7 @@ export function renderStats(game, now, vs) {
     body.appendChild(tr);
   }
 
-  setText(el('stats-longest'), stats.longest === null
+  setText(el('stats-longest').querySelector('.blob__text'), stats.longest === null
     ? 'Longest turn: —'
     : `Longest turn: ${formatElapsed(stats.longest.ms)} — ${stats.longest.seatName}`
       + `${stats.longest.round === null ? '' : ` (round ${stats.longest.round})`}`);
@@ -817,7 +817,9 @@ function renderStepChrome(step) {
   });
   setHidden(el('btn-setup-next'), step === 3);
   setHidden(el('btn-start-game'), step !== 3);
-  setText(el('btn-setup-back'), step === 1 ? 'Cancel' : 'Back');
+  // Target the label span, never the button: the button also holds its
+  // stone art, and setText on the button would delete it.
+  setText(el('btn-setup-back').querySelector('.blob__text'), step === 1 ? 'Cancel' : 'Back');
 }
 
 /**
@@ -1027,6 +1029,10 @@ export function playOrderTransition(before, skipUid) {
  */
 export function renderSetup(setup, validation) {
   renderStepChrome(setup.step);
+  // The reach readout belongs to seat selection only — it lives outside the
+  // step sections now (so the footer cannot clip it), which means nothing else
+  // hides it when the wizard moves on.
+  setHidden(el('reach-readout'), setup.step !== 1);
   if (setup.step === 1) renderStep1(setup);
   if (setup.step === 2) renderStep2(setup);
   if (setup.step === 3) renderStep3(setup);
