@@ -224,7 +224,9 @@ describe('factions', () => {
     for (const f of F.FACTIONS) {
       assert.equal(f.glyph.length, 2, `${f.name} glyph`);
       assert.match(f.colorHex, /^#[0-9A-F]{6}$/, `${f.name} colorHex`);
-      assert.ok(f.fgHex === F.INK || f.fgHex === F.PAPER, `${f.name} fgHex`);
+      assert.match(f.fgHex, /^#[0-9A-F]{6}$/, `${f.name} fgHex`);
+      assert.ok(F.contrastRatio(f.colorHex, f.fgHex) >= 4.5,
+        `${f.name}: the derived label shade must clear 4.5:1 on its own color`);
       assert.equal(typeof f.name, 'string');
       assert.ok(f.name.length > 0);
       assert.ok(f.colorName.length > 0);
