@@ -133,8 +133,8 @@ function empty(node) {
 export function initUi() {
   cache.clear();
   badgeNodes = new Map();
-  for (const id of ['seat-rows', 'faction-grid', 'order-list', 'pick-ladder',
-    'pick-pool', 'turn-strip', 'stats-tbody']) {
+  for (const id of ['seat-rows', 'faction-grid', 'order-list',
+    'turn-strip', 'stats-tbody']) {
     empty(el(id));
   }
   closeSheets();
@@ -911,7 +911,7 @@ function renderStep1(setup) {
 }
 
 /**
- * Step 2 — turn order, in either list mode or ladder mode.
+ * Step 2 — the turn order list.
  * @param {any} setup
  * @returns {void}
  */
@@ -939,61 +939,6 @@ function renderStep2(setup) {
     list.appendChild(row);
   });
 
-  setHidden(el('order-list'), setup.pickMode);
-  setHidden(el('btn-shuffle-order'), setup.pickMode);
-  setHidden(el('pick-panel'), !setup.pickMode);
-  setChecked(el('toggle-pick-mode'), setup.pickMode);
-
-  if (!setup.pickMode) return;
-
-  // The ladder and the pool have no <template> in the contract, so they are
-  // built here with createElement, reusing Writer B's class names.
-  const ladder = el('pick-ladder');
-  empty(ladder);
-  setup.ladder.forEach((uid, index) => {
-    const slot = document.createElement('li');
-    slot.className = 'ladder-slot';
-    slot.dataset.position = String(index + 1);
-    if (uid) {
-      const spec = setup.seats.find((s) => s.uid === uid);
-      const view = specDisplay(spec || { factionId: null, nickname: '' });
-      const chip = document.createElement('button');
-      chip.type = 'button';
-      chip.className = 'pick-chip';
-      chip.dataset.slotIndex = String(index);
-      chip.textContent = view.glyph;
-      chip.setAttribute('aria-label', `Remove ${view.label} from position ${index + 1}`);
-      chip.style.setProperty('--seat-color', view.colorHex);
-      chip.style.setProperty('--seat-fg', view.fgHex);
-      const label = document.createElement('span');
-      label.className = 'order-row__name';
-      label.textContent = view.label;
-      slot.appendChild(chip);
-      slot.appendChild(label);
-    } else {
-      const hint = document.createElement('span');
-      hint.className = 'order-row__name';
-      hint.textContent = 'Tap a player';
-      slot.appendChild(hint);
-    }
-    if (ladder) ladder.appendChild(slot);
-  });
-
-  const pool = el('pick-pool');
-  empty(pool);
-  for (const spec of setup.seats) {
-    if (setup.ladder.includes(spec.uid)) continue;
-    const view = specDisplay(spec);
-    const chip = document.createElement('button');
-    chip.type = 'button';
-    chip.className = 'pick-chip';
-    chip.dataset.seatId = spec.uid;
-    chip.textContent = `${view.glyph} ${view.label}`;
-    chip.setAttribute('aria-label', `Place ${view.label} next`);
-    chip.style.setProperty('--seat-color', view.colorHex);
-    chip.style.setProperty('--seat-fg', view.fgHex);
-    if (pool) pool.appendChild(chip);
-  }
 }
 
 /**
@@ -1019,6 +964,68 @@ function renderStep3(setup) {
   setChecked(el('toggle-sound'), s.soundEnabled && soundReady);
   setChecked(el('toggle-vibration'), s.vibrationEnabled);
   setChecked(el('toggle-wakelock'), s.wakeLockEnabled);
+}
+
+/* ───────────────────────────────────────────────────────────────────────────
+   Turn-order motion.
+
+   Reordering rebuilds the list, which would otherwise make rows jump between
+   frames. These two functions bracket the rebuild with a FLIP: measure where
+   every row was, let the rebuild happen, then start each row from its old
+   position and let CSS carry it to its new one. Rows are matched by seat uid,
+   so it works for an arrow swap, a shuffle, or the settle at the end of a drag.
+   ─────────────────────────────────────────────────────────────────────────── */
+
+/**
+ * Record the current top of every order row, keyed by seat uid. Call this
+ * immediately BEFORE mutating the order and re-rendering.
+ *
+ * @returns {Map<string, number>} Empty when the list is not on screen, which
+ *   makes {@link playOrderTransition} a no-op.
+ */
+export function captureOrderRects() {
+  const rects = new Map();
+  const list = el('order-list');
+  if (!list) return rects;
+  for (const row of list.querySelectorAll('.order-row')) {
+    rects.set(row.dataset.seatId, row.getBoundingClientRect().top);
+  }
+  return rects;
+}
+
+/**
+ * Play every row from where it used to be to where it now is. Call this
+ * immediately AFTER the re-render. A row that is new, unmoved, or already being
+ * animated by a drag is left alone.
+ *
+ * @param {Map<string, number>} before Result of {@link captureOrderRects}.
+ * @param {string} [skipUid] A seat to leave untouched — the one under the
+ *   finger, which is mid-flight on its own transform.
+ * @returns {void}
+ */
+export function playOrderTransition(before, skipUid) {
+  const list = el('order-list');
+  if (!list || !before || before.size === 0) return;
+  const moved = [];
+  for (const row of list.querySelectorAll('.order-row')) {
+    const uid = row.dataset.seatId;
+    if (uid === skipUid) continue;
+    const was = before.get(uid);
+    if (was == null) continue;
+    const delta = was - row.getBoundingClientRect().top;
+    if (Math.abs(delta) < 1) continue;
+    row.style.transition = 'none';
+    row.style.transform = `translateY(${delta}px)`;
+    moved.push(row);
+  }
+  if (moved.length === 0) return;
+  // One forced reflow so the browser accepts the start position as a real
+  // frame; without it the transform below would coalesce into no animation.
+  void list.offsetHeight;
+  for (const row of moved) {
+    row.style.transition = '';
+    row.style.transform = '';
+  }
 }
 
 /**

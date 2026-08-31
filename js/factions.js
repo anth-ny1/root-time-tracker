@@ -37,7 +37,7 @@ export const PAPER = '#FFFFFF';
    ─────────────────────────────────────────────────────────────────────────── */
 
 /** Contrast we aim for between a label and the seat color it sits on. */
-const FG_CONTRAST_TARGET = 3.5;
+export const FG_CONTRAST_TARGET = 3.5;
 
 /** @param {string} hex @returns {[number, number, number]} 0..1 sRGB */
 function hexToRgb(hex) {
@@ -165,7 +165,7 @@ const RAW_FACTIONS = [
   Object.freeze({ id: 10, name: 'Lord of the Hundreds', box: 'Marauders', colorName: 'Dark red', colorHex: '#A8232B', glyph: 'LH', reach: 9, vagabond: false }),
   Object.freeze({ id: 11, name: 'Keepers in Iron', box: 'Marauders', colorName: 'Silver', colorHex: '#C6CBD2', glyph: 'KI', reach: 8, vagabond: false }),
   Object.freeze({ id: 12, name: 'Lilypad Diaspora', box: 'Homeland', colorName: 'Light green', colorHex: '#509050', glyph: 'LD', reach: 7, vagabond: false }),
-  Object.freeze({ id: 13, name: 'Knaves of the Deepwood', box: 'Homeland', colorName: 'Charcoal Grey', colorHex: '#5A5A63', glyph: 'KD', reach: 4, vagabond: false }),
+  Object.freeze({ id: 13, name: 'Knaves of the Deepwood', box: 'Homeland', colorName: 'Charcoal Grey', colorHex: '#353343', glyph: 'KD', reach: 4, vagabond: false }),
   Object.freeze({ id: 14, name: 'Twilight Council', box: 'Homeland', colorName: 'Brown', colorHex: '#774A30', glyph: 'TC', reach: 4, vagabond: false })
 ];
 

@@ -322,9 +322,7 @@ input[type="checkbox"],
 .chip,
 .faction-tile,
 .menu-item,
-.seat-row__identity-btn,
-.pick-chip,
-.ladder-slot {
+.seat-row__identity-btn {
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
 }
@@ -333,16 +331,26 @@ input[type="checkbox"],
 .faction-tile:active,
 .menu-item:active,
 .seat-row__identity-btn:active,
-.pick-chip:active,
 .switch-row:active {
   transform: scale(.975);
   filter: brightness(.95);
 }
 .faction-tile[data-taken="true"]:active { transform: none; filter: grayscale(.92); }
 
-button, .seat-chip, #timer, .step-dot, #seat-band, #btn-primary {
+button, .seat-chip, #timer, .step-dot, #seat-band, #btn-primary,
+/* Order rows are draggable surfaces, so a press must lift the row rather than
+   start a text selection across the faction names. */
+.order-row {
   -webkit-user-select: none;
   user-select: none;
+}
+/* Belt and braces while a drag is live: a pointer that leaves the list mid-drag
+   must not start selecting the rest of the step. */
+.order-list[data-dragging="true"],
+.order-list[data-dragging="true"] * {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
 }
 
 :focus { outline: none; }
@@ -605,8 +613,7 @@ button, .seat-chip, #timer, .step-dot, #seat-band, #btn-primary {
 .faction-tile,
 .seat-row__swatch,
 .stats-row__swatch,
-.order-row__glyph,
-.pick-chip {
+.order-row__glyph {
   background: var(--seat-color);
   color: var(--seat-fg);
   border: 2px solid var(--edge);
@@ -846,7 +853,12 @@ button, .seat-chip, #timer, .step-dot, #seat-band, #btn-primary {
 .seat-row__chev { color: var(--text-dim); font-size: 1.25rem; }
 
 /* Step 2 — order */
-.order-list { display: flex; flex-direction: column; gap: var(--gap); margin-top: var(--s4); }
+.order-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+  margin-top: var(--s4);
+}
 .order-row {
   display: flex;
   align-items: center;
@@ -855,6 +867,33 @@ button, .seat-chip, #timer, .step-dot, #seat-band, #btn-primary {
   background: var(--surface);
   border: 1.5px solid var(--hairline);
   border-radius: var(--radius-lg);
+  cursor: grab;
+  /* Rows are moved by transform, never by reflow, so a reorder can be
+     interpolated. The transition is what every displaced row rides; the row
+     under the finger has it switched off and is driven by the pointer. */
+  transition: transform 200ms cubic-bezier(.2, .7, .3, 1),
+              box-shadow 160ms ease,
+              border-color 160ms ease;
+  will-change: transform;
+  touch-action: manipulation;
+}
+/* While a drag is live the whole list stops interpreting touch as scrolling. */
+.order-list[data-dragging="true"] { touch-action: none; }
+.order-list[data-dragging="true"] .order-row { cursor: grabbing; }
+.order-row.is-dragging {
+  /* Driven frame-by-frame from the pointer: no transition, or it would lag. */
+  transition: box-shadow 160ms ease, border-color 160ms ease;
+  position: relative;
+  z-index: 3;
+  cursor: grabbing;
+  border-color: var(--accent);
+  box-shadow: 0 10px 22px -8px rgb(0 0 0 / .45), 0 0 0 1px var(--accent) inset;
+}
+/* The settle at the end of a drag: same easing as a displaced row. */
+.order-row.is-settling {
+  transition: transform 200ms cubic-bezier(.2, .7, .3, 1),
+              box-shadow 160ms ease,
+              border-color 160ms ease;
 }
 .order-row__handle {
   width: 22px;
@@ -871,8 +910,7 @@ button, .seat-chip, #timer, .step-dot, #seat-band, #btn-primary {
   font-weight: 700;
   color: var(--text-dim);
 }
-.order-row__glyph,
-.pick-chip {
+.order-row__glyph {
   display: inline-flex; align-items: center; justify-content: center;
   flex: 0 0 auto;
   width: 38px; height: 38px;
@@ -903,40 +941,6 @@ button, .seat-chip, #timer, .step-dot, #seat-band, #btn-primary {
   font-size: var(--fs-md);
 }
 .order-row__moves { padding-block: 2px; }
-
-.pick-panel {
-  margin-top: var(--s3);
-  padding: var(--s3);
-  background: var(--surface-2);
-  border-radius: var(--radius-lg);
-}
-.pick-ladder { display: flex; flex-direction: column; gap: var(--gap); }
-.ladder-slot {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 52px;
-  padding: 6px var(--s3);
-  background: var(--surface);
-  border: 2px dashed var(--edge);
-  border-radius: var(--radius);
-  color: var(--text-dim);
-  font-weight: 600;
-}
-.ladder-slot::before {
-  content: attr(data-position);
-  font-family: var(--font-num);
-  font-weight: 800;
-  color: var(--text-dim);
-}
-.pick-pool { display: flex; flex-wrap: wrap; gap: var(--gap); margin-top: var(--s3); }
-.pick-chip {
-  width: auto; min-width: var(--tap);
-  padding: 0 var(--s3);
-  height: var(--tap);
-  font-size: var(--fs-sm);
-  cursor: pointer;
-}
 
 /* ── 9. Overlays: faction picker + name editor ───────────────────────────── */
 .overlay {

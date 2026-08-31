@@ -576,8 +576,6 @@ function startSetup(seed) {
     // Seats taken off the count are stashed here, most-recently-removed last, so
     // "+" gives back the seat that "−" just took away instead of a blank one.
     removed: [],
-    pickMode: false,
-    ladder: seats.map(() => null),
     draft: E.normalizeSettings(defaultSettings),
     editingIndex: -1
   };
@@ -588,7 +586,7 @@ function startSetup(seed) {
 }
 
 /**
- * Keep the order and the ladder consistent after the seat count changes.
+ * Keep the turn order consistent after the seat count changes.
  * @param {any} setup
  * @returns {void}
  */
@@ -596,9 +594,6 @@ function syncOrder(setup) {
   const ids = setup.seats.map((s) => s.uid);
   setup.order = setup.order.filter((uid) => ids.includes(uid));
   for (const uid of ids) if (!setup.order.includes(uid)) setup.order.push(uid);
-  setup.ladder = setup.ladder.filter((uid) => uid === null || ids.includes(uid));
-  while (setup.ladder.length < ids.length) setup.ladder.push(null);
-  setup.ladder.length = ids.length;
 }
 
 /**
@@ -646,12 +641,10 @@ function tidySeatErrors(errors, seats) {
 function setupValidation(setup) {
   const specs = setup.seats.map(toSeatSpec);
   const seatCheck = E.validateSeatSpecs(specs);
-  const placed = setup.pickMode
-    ? setup.ladder.filter((uid) => uid !== null).length
-    : setup.order.length;
+  const placed = setup.order.length;
   return {
     step1: seatCheck.ok ? [] : tidySeatErrors(seatCheck.errors, setup.seats),
-    step2: placed === setup.seats.length ? '' : 'Place every player in the ladder.',
+    step2: placed === setup.seats.length ? '' : 'Every player needs a place in the order.',
     step3: E.validateSettings(setup.draft).errors
   };
 }
@@ -792,10 +785,6 @@ function goToStep(step) {
     return;
   }
   if (step > 3) return;
-  if (step === 2 && setup.pickMode) {
-    const complete = setup.ladder.every((uid) => uid !== null);
-    if (complete) setup.order = setup.ladder.slice();
-  }
   setup.step = step;
   render();
 }
@@ -951,70 +940,260 @@ function closestFrom(ev, selector) {
   return target.closest(selector);
 }
 
-/** In-flight drag of an order row. @type {{uid:string, active:boolean, timer:number}|null} */
+/**
+ * In-flight drag of an order row.
+ * @type {{pointerId:number, uid:string, row:HTMLElement, rows:HTMLElement[],
+ *   slots:{top:number,height:number}[], fromIndex:number, toIndex:number,
+ *   startY:number, engaged:boolean, holdTimer:number, touch:boolean}|null}
+ */
 let orderDrag = null;
 
+/** How far the finger may stray before a touch is read as a scroll, not a drag. */
+const DRAG_SLOP_PX = 8;
+
+/** A touch must rest this long before it takes over from page scrolling. */
+const DRAG_HOLD_MS = 160;
+
 /**
- * Long-press drag reordering on the step-2 handles (R5.2). The ↑/↓ buttons
- * remain the accessible path; this is the direct-manipulation one. Listeners
- * live on the static container, because a reorder rebuilds the rows.
+ * Where each row sits once `uid` has moved from `from` to `to`.
+ * @param {number} count
+ * @param {number} from
+ * @param {number} to
+ * @returns {number[]} `result[i]` is the slot that DOM row `i` should occupy.
+ */
+function slotFor(count, from, to) {
+  const order = [];
+  for (let i = 0; i < count; i += 1) if (i !== from) order.push(i);
+  order.splice(to, 0, from);
+  const result = new Array(count);
+  order.forEach((domIndex, slot) => { result[domIndex] = slot; });
+  return result;
+}
+
+/**
+ * Push every row except the dragged one to the slot it would occupy if the drop
+ * happened now. They each carry a CSS transition, so the move interpolates.
+ * @param {number} to
+ * @returns {void}
+ */
+function layoutDisplaced(to) {
+  if (!orderDrag) return;
+  const { rows, slots, fromIndex } = orderDrag;
+  const target = slotFor(rows.length, fromIndex, to);
+  rows.forEach((row, i) => {
+    if (i === fromIndex) return;
+    const offset = slots[target[i]].top - slots[i].top;
+    row.style.transform = offset ? `translateY(${offset}px)` : '';
+  });
+}
+
+/**
+ * Direct-manipulation reordering on step 2. The row follows the pointer exactly;
+ * the rows it displaces glide to their new slots. Nothing is committed to state
+ * until the drop, so a cancelled drag costs nothing.
+ *
+ * A mouse engages immediately. A touch has to rest for {@link DRAG_HOLD_MS}
+ * first, and any movement beyond {@link DRAG_SLOP_PX} before then hands the
+ * gesture back to the page so a short list can still be scrolled past.
+ *
+ * The ↑/↓ buttons remain the keyboard- and screen-reader-accessible path.
  * @returns {void}
  */
 function wireOrderDrag() {
   const list = el('order-list');
   if (!list) return;
 
-  const endDrag = () => {
-    if (orderDrag && orderDrag.timer) clearTimeout(orderDrag.timer);
+  /** Drop every inline style the drag applied. */
+  const clearStyles = () => {
+    if (!orderDrag) return;
+    for (const row of orderDrag.rows) {
+      row.style.transition = '';
+      row.style.transform = '';
+      row.classList.remove('is-dragging', 'is-settling');
+    }
+  };
+
+  const cancelDrag = () => {
+    if (!orderDrag) return;
+    clearTimeout(orderDrag.holdTimer);
+    clearStyles();
+    list.removeAttribute('data-dragging');
     orderDrag = null;
   };
 
   list.addEventListener('pointerdown', (ev) => {
     try {
-      const handle = ev.target && ev.target.closest ? ev.target.closest('.order-row__handle') : null;
-      if (!handle || !vs.setup) return;
-      const row = handle.closest('.order-row');
+      if (typeof ev.button === 'number' && ev.button !== 0) return;
+      if (!vs.setup || !ev.target || !ev.target.closest) return;
+      // The arrows are their own control and must not start a drag.
+      if (ev.target.closest('.btn-order-up, .btn-order-down')) return;
+      const row = ev.target.closest('.order-row');
       if (!row) return;
-      const uid = row.getAttribute('data-seat-id');
-      endDrag();
+      const rows = Array.from(list.querySelectorAll('.order-row'));
+      if (rows.length < 2) return;
+      cancelDrag();
+      const fromIndex = rows.indexOf(row);
+      const touch = ev.pointerType === 'touch' || ev.pointerType === 'pen';
       orderDrag = {
-        uid,
-        active: false,
-        timer: setTimeout(() => {
-          if (orderDrag) orderDrag.active = true;
-        }, 200)
+        pointerId: ev.pointerId,
+        uid: row.dataset.seatId,
+        row,
+        rows,
+        slots: rows.map((r) => {
+          const box = r.getBoundingClientRect();
+          return { top: box.top, height: box.height };
+        }),
+        fromIndex,
+        toIndex: fromIndex,
+        startY: ev.clientY,
+        engaged: !touch,
+        holdTimer: 0,
+        touch
       };
+      if (touch) {
+        orderDrag.holdTimer = setTimeout(() => {
+          if (!orderDrag) return;
+          orderDrag.engaged = true;
+          beginDrag();
+        }, DRAG_HOLD_MS);
+      } else {
+        // Mouse: engage now, and stop the browser starting a text selection
+        // from this press. Touch keeps the default so a scroll can still win.
+        if (typeof ev.preventDefault === 'function') ev.preventDefault();
+        beginDrag();
+      }
     } catch (err) {
       softFail(err);
+      cancelDrag();
     }
   });
+
+  /** Mark the drag live: lift the row and take over touch handling. */
+  function beginDrag() {
+    if (!orderDrag) return;
+    // A mouse press on text would otherwise begin a native selection drag that
+    // paints the faction names blue as the row moves. Clearing any selection
+    // already in progress and suppressing the default keeps the drag clean.
+    const selection = globalThis.getSelection && globalThis.getSelection();
+    if (selection && typeof selection.removeAllRanges === 'function') {
+      selection.removeAllRanges();
+    }
+    list.setAttribute('data-dragging', 'true');
+    orderDrag.row.classList.add('is-dragging');
+    try {
+      list.setPointerCapture(orderDrag.pointerId);
+    } catch {
+      /* capture is a nicety; the document listeners below are the safety net */
+    }
+  }
 
   list.addEventListener('pointermove', (ev) => {
     try {
-      if (!orderDrag || !orderDrag.active || !vs.setup) return;
+      if (!orderDrag || ev.pointerId !== orderDrag.pointerId || !vs.setup) return;
+      const dy = ev.clientY - orderDrag.startY;
+
+      if (!orderDrag.engaged) {
+        // Still deciding: a real scroll gesture wins and the drag is dropped.
+        if (Math.abs(dy) > DRAG_SLOP_PX) cancelDrag();
+        return;
+      }
+
       ev.preventDefault();
-      const from = vs.setup.order.indexOf(orderDrag.uid);
-      if (from < 0) return;
-      let to = from;
-      const rows = list.querySelectorAll('.order-row');
-      rows.forEach((row, index) => {
-        const box = row.getBoundingClientRect();
-        if (ev.clientY >= box.top && ev.clientY <= box.bottom) to = index;
-      });
-      if (to === from) return;
-      const next = vs.setup.order.slice();
-      next.splice(from, 1);
-      next.splice(to, 0, orderDrag.uid);
-      vs.setup.order = next;
-      render();
+      orderDrag.row.style.transform = `translateY(${dy}px)`;
+
+      const { slots, fromIndex } = orderDrag;
+      const centre = slots[fromIndex].top + slots[fromIndex].height / 2 + dy;
+      let to = fromIndex;
+      for (let i = 0; i < slots.length; i += 1) {
+        const slotCentre = slots[i].top + slots[i].height / 2;
+        if (i < fromIndex && centre < slotCentre) { to = i; break; }
+        if (i > fromIndex && centre > slotCentre) { to = i; }
+      }
+      if (to === orderDrag.toIndex) return;
+      orderDrag.toIndex = to;
+      layoutDisplaced(to);
     } catch (err) {
       softFail(err);
+      cancelDrag();
     }
   });
 
-  for (const type of ['pointerup', 'pointercancel', 'pointerleave']) {
-    list.addEventListener(type, endDrag);
-  }
+  const drop = (ev) => {
+    try {
+      if (!orderDrag || (ev && ev.pointerId !== orderDrag.pointerId)) return;
+      clearTimeout(orderDrag.holdTimer);
+      if (!orderDrag.engaged) { cancelDrag(); return; }
+
+      const { uid, row, slots, fromIndex, toIndex } = orderDrag;
+      const setup = vs.setup;
+      list.removeAttribute('data-dragging');
+
+      const commit = () => {
+        const held = orderDrag;
+        orderDrag = null;
+        if (held) {
+          for (const r of held.rows) {
+            r.style.transition = '';
+            r.style.transform = '';
+            r.classList.remove('is-dragging', 'is-settling');
+          }
+        }
+        if (!setup || toIndex === fromIndex) { render(); return; }
+        const next = setup.order.filter((id) => id !== uid);
+        next.splice(toIndex, 0, uid);
+        setup.order = next;
+        render();
+      };
+
+      // Settle the lifted row into the gap the others have already opened, then
+      // rebuild. The rebuilt rows land exactly where the animation ended, so the
+      // hand-off is invisible.
+      const rest = slots[toIndex].top - slots[fromIndex].top;
+      const current = row.style.transform;
+      row.classList.remove('is-dragging');
+      row.classList.add('is-settling');
+      row.style.transform = `translateY(${rest}px)`;
+      if (current === `translateY(${rest}px)` || reducedMotion()) {
+        commit();
+        return;
+      }
+      let done = false;
+      const finish = () => { if (!done) { done = true; commit(); } };
+      row.addEventListener('transitionend', finish, { once: true });
+      setTimeout(finish, 260);
+    } catch (err) {
+      softFail(err);
+      cancelDrag();
+      render();
+    }
+  };
+
+  list.addEventListener('pointerup', drop);
+  list.addEventListener('pointercancel', cancelDrag);
+  // The native image/text drag would fight the pointer-driven one.
+  list.addEventListener('dragstart', (ev) => ev.preventDefault());
+  list.addEventListener('selectstart', (ev) => {
+    if (orderDrag && orderDrag.engaged) ev.preventDefault();
+  });
+}
+
+/** @returns {boolean} True when the viewer asked for less animation. */
+function reducedMotion() {
+  const mq = globalThis.matchMedia;
+  return typeof mq === 'function' && mq('(prefers-reduced-motion: reduce)').matches;
+}
+
+/**
+ * Change the turn order and let the list animate from its old arrangement to
+ * the new one, rather than snapping.
+ * @param {() => void} mutate Reorders `vs.setup.order`.
+ * @returns {void}
+ */
+function animateOrderChange(mutate) {
+  const before = UI.captureOrderRects();
+  mutate();
+  render();
+  UI.playOrderTransition(before);
 }
 
 /**
@@ -1086,57 +1265,26 @@ function wireEvents() {
     if (closestFrom(ev, '.btn-order-up')) target = index - 1;
     else if (closestFrom(ev, '.btn-order-down')) target = index + 1;
     if (target === index || target < 0 || target >= setup.order.length) return;
-    const next = setup.order.slice();
-    next[index] = next[target];
-    next[target] = uid;
-    setup.order = next;
-    render();
+    // The two rows trade places by animating past each other, not by snapping.
+    animateOrderChange(() => {
+      const next = setup.order.slice();
+      next[index] = next[target];
+      next[target] = uid;
+      setup.order = next;
+    });
+    // Keep the pressed arrow under the finger for a run of taps.
+    const moved = el('order-list');
+    const again = moved && moved.children[target];
+    const btn = again && again.querySelector(target < index ? '.btn-order-up' : '.btn-order-down');
+    if (btn && !btn.disabled) btn.focus();
   });
   wireOrderDrag();
   on('btn-shuffle-order', () => {
     const setup = vs.setup;
     if (!setup) return;
-    setup.order = E.shuffle(setup.order, rng);
+    animateOrderChange(() => { setup.order = E.shuffle(setup.order, rng); });
     UI.showToast('Order shuffled.', 1800);
-    render();
   });
-  onEvent('toggle-pick-mode', 'change', (ev) => {
-    const setup = vs.setup;
-    if (!setup) return;
-    setup.pickMode = ev.target.checked === true;
-    if (setup.pickMode) setup.ladder = setup.seats.map(() => null);
-    else setup.ladder = setup.seats.map(() => null);
-    render();
-  });
-  onEvent('pick-pool', 'click', (ev) => {
-    const setup = vs.setup;
-    const chip = closestFrom(ev, '.pick-chip');
-    if (!setup || !chip) return;
-    const uid = chip.getAttribute('data-seat-id');
-    const slot = setup.ladder.indexOf(null);
-    if (slot < 0 || !uid) return;
-    setup.ladder[slot] = uid;
-    if (setup.ladder.every((u) => u !== null)) setup.order = setup.ladder.slice();
-    render();
-  });
-  onEvent('pick-ladder', 'click', (ev) => {
-    const setup = vs.setup;
-    const chip = closestFrom(ev, '.pick-chip');
-    if (!setup || !chip) return;
-    const slot = Number(chip.getAttribute('data-slot-index'));
-    if (!Number.isInteger(slot)) return;
-    // Removing a placement closes the gap so the ladder always fills in order.
-    setup.ladder.splice(slot, 1);
-    setup.ladder.push(null);
-    render();
-  });
-  on('btn-clear-ladder', () => {
-    const setup = vs.setup;
-    if (!setup) return;
-    setup.ladder = setup.seats.map(() => null);
-    render();
-  });
-
   // ── SETUP: step 3 · timer & alerts ──
   onEvent('allotment-input', 'input', (ev) => {
     patchSettings({ allotmentMinutes: numberFrom(ev.target, 3) });

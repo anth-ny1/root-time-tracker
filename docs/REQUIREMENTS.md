@@ -264,11 +264,16 @@ the top of the turn order from step 2.
 - Validation: every seat has a distinct faction. Reach never gates Next.
 
 **Step 2 — Turn order.**
-- The seats listed in current order, each row with a drag handle (long-press ≥200ms to lift,
-  or the ↑/↓ buttons — both must exist; drag alone is not accessible).
+- The seats listed in current order. Any part of a row is a drag target (the ↑/↓ buttons
+  excepted, and they remain the keyboard- and screen-reader-accessible path — drag alone is
+  not accessible). A mouse lifts a row immediately; a touch must rest ~160ms first, and any
+  movement beyond ~8px before that hands the gesture back to the page as a scroll.
+- Reordering is interpolated, never snapped: the lifted row tracks the pointer exactly while
+  the rows it displaces glide to their new slots, and the lifted row settles into the gap on
+  release. Arrow swaps and shuffles animate through the same path (a FLIP across the rebuild).
+  Nothing is committed to state until the drop, so a cancelled drag costs nothing. Under
+  `prefers-reduced-motion` the reorder still happens but the motion does not.
 - **Shuffle order** button — randomizes with an unbiased Fisher–Yates over `crypto.getRandomValues`.
-- **Pick seat by seat** toggle — switches the list to an empty numbered ladder; tapping seats
-  in the desired sequence fills positions 1..N. A **Clear** button resets the ladder.
 - Validation: all N seats placed exactly once.
 
 **R5.1** The first player is position 1 of the step-2 order — there is no separate rotation

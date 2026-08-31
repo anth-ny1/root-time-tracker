@@ -134,7 +134,7 @@
       <!-- ── Step 2 · Turn order ── -->
       <section id="setup-step-2" class="wizstep" aria-labelledby="step-2-title" hidden>
         <h3 id="step-2-title" class="wizstep__title">Turn order</h3>
-        <p class="wizstep__hint">Whoever is at the top goes first. Drag a handle, use the arrows, or shuffle.</p>
+        <p class="wizstep__hint">Whoever is at the top goes first. Drag a player, use the arrows, or shuffle.</p>
 
         <div class="btn-row">
           <button type="button" id="btn-shuffle-order" class="btn btn--accent btn--wide">
@@ -143,22 +143,6 @@
         </div>
 
         <ol id="order-list" class="order-list"></ol>
-
-        <label class="switch-row" for="toggle-pick-mode">
-          <span class="switch-row__text">
-            <span class="switch-row__label">Pick seat by seat</span>
-            <span class="switch-row__note">Tap players in the order they’ll play.</span>
-          </span>
-          <input type="checkbox" id="toggle-pick-mode" class="switch">
-        </label>
-
-        <div id="pick-panel" class="pick-panel" hidden>
-          <ol id="pick-ladder" class="pick-ladder" aria-label="Turn order ladder"></ol>
-          <div id="pick-pool" class="pick-pool" aria-label="Players not yet placed"></div>
-          <div class="btn-row">
-            <button type="button" id="btn-clear-ladder" class="btn btn--ghost">Clear ladder</button>
-          </div>
-        </div>
 
         <p id="step-2-validation" class="validation" role="status"></p>
       </section>

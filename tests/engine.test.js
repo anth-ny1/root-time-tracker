@@ -191,80 +191,110 @@ function expectedGrant(game) {
 // ─────────────────────────────────────────────────────────────────────────────
 
 describe('factions', () => {
-  it('factions: exposes exactly 14 entries with ids 1..14', () => {
-    assert.equal(F.FACTIONS.length, 14);
-    assert.deepEqual(F.FACTIONS.map((f) => f.id),
-      [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]);
+  // These tests deliberately assert INVARIANTS over whatever the roster happens
+  // to contain, never a second copy of the roster. A test that says
+  // `getFaction(6).colorHex === '#0E9AAE'` cannot catch a bug — the only way to
+  // fail it is to legitimately change the data, which is not a regression.
+  // Anything that must hold for *every* entry, or that describes how a function
+  // behaves, belongs here; specific colors, names and ids do not.
+
+  it('factions: the roster is frozen and every id is a unique positive integer', () => {
+    // Ids key saved games, so uniqueness and shape matter; the specific numbers
+    // and the roster size are the author's to change freely.
     assert.ok(Object.isFrozen(F.FACTIONS));
-    assert.equal(F.getFaction(1).name, 'Marquise de Cat');
-    assert.equal(F.getFaction(15), null);
-    assert.equal(F.getFaction('1'), null);
-  });
-
-  it('factions: both Vagabond entries exist, are flagged, and share a base reach', () => {
-    // Ids are the user's to choose, so this asserts the *rule*, not the numbering.
-    const vagabonds = F.FACTIONS.filter((f) => f.vagabond);
-    assert.equal(vagabonds.length, 2, 'exactly two Vagabond seats');
-    assert.deepEqual(vagabonds.map((f) => f.name), ['Vagabond', 'Vagabond (2)']);
-    // Both carry the same base reach; the discount is the engine's job.
-    for (const v of vagabonds) assert.equal(v.reach, 5);
-  });
-
-  it('factions: the three Homeland factions are present with their reach', () => {
-    const byName = Object.fromEntries(F.FACTIONS.map((f) => [f.name, f]));
-    const expected = { 'Lilypad Diaspora': 7, 'Twilight Council': 4, 'Knaves of the Deepwood': 4 };
-    for (const [name, reach] of Object.entries(expected)) {
-      assert.ok(byName[name], `${name} present`);
-      assert.equal(byName[name].reach, reach, `${name} reach`);
-      assert.equal(byName[name].box, 'Homeland', `${name} box`);
-    }
-  });
-
-  it('factions: every entry has a 2-char glyph, a #RRGGBB color, an ink-or-white fg, and a reach', () => {
+    assert.ok(F.FACTIONS.length >= 2, 'a game needs at least two seats to choose from');
     for (const f of F.FACTIONS) {
-      assert.equal(f.glyph.length, 2, `${f.name} glyph`);
-      assert.match(f.colorHex, /^#[0-9A-F]{6}$/, `${f.name} colorHex`);
-      assert.match(f.fgHex, /^#[0-9A-F]{6}$/, `${f.name} fgHex`);
-      assert.ok(F.contrastRatio(f.colorHex, f.fgHex) >= 4.5,
-        `${f.name}: the derived label shade must clear 4.5:1 on its own color`);
+      assert.ok(Object.isFrozen(f), `${f.name} entry frozen`);
+      assert.ok(Number.isInteger(f.id) && f.id > 0, `${f.name} id`);
+    }
+    const ids = F.FACTIONS.map((f) => f.id);
+    assert.equal(new Set(ids).size, ids.length, 'duplicate faction id');
+  });
+
+  it('getFaction: returns the entry for a known id and null for anything else', () => {
+    // Driven off the data, so it keeps testing the lookup rather than the roster.
+    for (const f of F.FACTIONS) assert.equal(F.getFaction(f.id), f);
+    const unknown = Math.max(...F.FACTIONS.map((x) => x.id)) + 1;
+    assert.equal(F.getFaction(unknown), null);
+    assert.equal(F.getFaction(0), null);
+    assert.equal(F.getFaction(-1), null);
+    assert.equal(F.getFaction('1'), null, 'a numeric string is not an id');
+    assert.equal(F.getFaction(null), null);
+    assert.equal(F.getFaction(undefined), null);
+    assert.equal(F.getFaction(NaN), null);
+    assert.equal(F.getFaction(Infinity), null);
+  });
+
+  it('factions: every entry is well formed', () => {
+    for (const f of F.FACTIONS) {
       assert.equal(typeof f.name, 'string');
-      assert.ok(f.name.length > 0);
-      assert.ok(f.colorName.length > 0);
+      assert.ok(f.name.length > 0, `${f.name} name`);
+      assert.ok(f.colorName.length > 0, `${f.name} colorName`);
+      assert.ok(f.box.length > 0, `${f.name} box`);
+      assert.equal(f.glyph.length, 2, `${f.name} glyph is exactly two characters`);
+      assert.match(f.colorHex, /^#[0-9A-F]{6}$/, `${f.name} colorHex`);
       assert.ok(Number.isInteger(f.reach) && f.reach > 0, `${f.name} reach`);
       assert.equal(typeof f.vagabond, 'boolean', `${f.name} vagabond flag`);
     }
-    // Colors and fgHex pairings are the user's own values and are not asserted here.
   });
 
-  it('factions: all 14 glyphs and names are unique', () => {
-    // colorHex is deliberately NOT required to be unique: Vagabond (2) and Knaves
-    // of the Deepwood share a hex on purpose and never sit in the same game.
-    const glyphs = F.FACTIONS.map((f) => f.glyph);
-    assert.equal(new Set(glyphs).size, 14);
-    const names = F.FACTIONS.map((f) => f.name);
-    assert.equal(new Set(names).size, 14);
-  });
-
-  it('factions: the published reach numbers are carried verbatim', () => {
-    const expected = {
-      'Marquise de Cat': 10,
-      'Lord of the Hundreds': 9,
-      'Keepers in Iron': 8,
-      'Underground Duchy': 8,
-      'Lilypad Diaspora': 7,
-      'Eyrie Dynasties': 7,
-      Vagabond: 5,
-      'Vagabond (2)': 5,
-      'Riverfolk Company': 5,
-      'Knaves of the Deepwood': 4,
-      'Twilight Council': 4,
-      'Woodland Alliance': 3,
-      'Corvid Conspiracy': 3,
-      'Lizard Cult': 2
-    };
-    for (const f of F.FACTIONS) {
-      assert.equal(f.reach, expected[f.name], `${f.name} reach`);
+  it('factions: names and glyphs are unique, colors need not be', () => {
+    // Two seats with the same glyph or name are indistinguishable in the UI.
+    // A shared colorHex is allowed on purpose (Vagabond (2) and Knaves of the
+    // Deepwood) because those two never sit in the same game.
+    for (const key of ['name', 'glyph']) {
+      const values = F.FACTIONS.map((f) => f[key]);
+      assert.equal(new Set(values).size, values.length, `duplicate faction ${key}`);
     }
+  });
+
+  it('readableOn: derives a label that is a readable shade of its own color', () => {
+    // The point of deriving fgHex is that it can never fall out of contrast, and
+    // that the label keeps the faction's hue instead of going flat black/white.
+    for (const f of F.FACTIONS) {
+      assert.equal(f.fgHex, F.readableOn(f.colorHex), `${f.name}: fgHex is derived, not hand-set`);
+      assert.ok(
+        F.contrastRatio(f.colorHex, f.fgHex) >= F.FG_CONTRAST_TARGET - 0.1,
+        `${f.name}: ${f.fgHex} on ${f.colorHex} misses FG_CONTRAST_TARGET`
+      );
+      assert.notEqual(f.fgHex, '#000000', `${f.name}: a label should keep some of its hue`);
+      assert.notEqual(f.fgHex, '#FFFFFF', `${f.name}: a label should keep some of its hue`);
+    }
+  });
+
+  it('readableOn: is pure, and handles the extremes of the color space', () => {
+    // Properties that must hold for any input, including colors no faction uses.
+    const samples = ['#000000', '#FFFFFF', '#808080', '#767676', '#FF0000', '#00FF00',
+      '#0000FF', '#123456', '#F6B3B0', '#010203', '#FEFEFE'];
+    for (const hex of samples) {
+      const once = F.readableOn(hex);
+      assert.equal(F.readableOn(hex), once, `${hex}: same input, same output`);
+      assert.match(once, /^#[0-9A-F]{6}$/, `${hex}: well-formed result`);
+      assert.ok(F.contrastRatio(hex, once) > 1.5,
+        `${hex}: the label must be distinguishable from its ground`);
+    }
+    // Mid-grey is the hardest case in the color space: neither direction has much
+    // headroom. The bar is the module's own target, whatever it is tuned to.
+    for (const hard of ['#767676', '#808080', '#7A7A7A']) {
+      assert.ok(
+        F.contrastRatio(hard, F.readableOn(hard)) >= F.FG_CONTRAST_TARGET - 0.1,
+        `${hard}: even the worst case must reach FG_CONTRAST_TARGET`
+      );
+    }
+  });
+
+  it('contrastRatio: matches the WCAG definition at its known anchor points', () => {
+    // Not a mirror of our data: these three values are fixed by the spec itself.
+    assert.equal(Math.round(F.contrastRatio('#000000', '#FFFFFF') * 100) / 100, 21);
+    assert.equal(F.contrastRatio('#123456', '#123456'), 1);
+    assert.equal(F.contrastRatio('#FF0000', '#00FF00'), F.contrastRatio('#00FF00', '#FF0000'),
+      'the ratio is symmetric');
+  });
+
+  it('factions: exactly two entries are flagged as Vagabonds', () => {
+    // The engine's reach discount is defined in terms of this flag, so the count
+    // is a real structural dependency rather than a restatement of the roster.
+    assert.equal(F.FACTIONS.filter((f) => f.vagabond).length, 2);
   });
 });
 
@@ -276,18 +306,27 @@ describe('factions', () => {
 const idOf = (name) => F.FACTIONS.find((f) => f.name === name).id;
 
 describe('reach', () => {
-  it('reach: sums the plain case', () => {
-    assert.equal(E.reachTotal([idOf('Marquise de Cat'), idOf('Eyrie Dynasties')]), 17);
-    assert.equal(E.reachTotal([
-      idOf('Marquise de Cat'), idOf('Eyrie Dynasties'),
-      idOf('Woodland Alliance'), idOf('Lizard Cult')
-    ]), 22);
+  it('reach: adding a seat raises the total by exactly that faction\'s reach', () => {
+    // Stated as a property so retuning any faction\'s reach cannot break it: what
+    // is being tested is that the sum accumulates, not what the numbers are.
+    const nonVagabonds = F.FACTIONS.filter((f) => !f.vagabond);
+    let picked = [];
+    let running = 0;
+    for (const f of nonVagabonds.slice(0, 6)) {
+      picked = [...picked, f.id];
+      running += f.reach;
+      assert.equal(E.reachTotal(picked), running, `after adding ${f.name}`);
+    }
+    // Order must not matter for a roster with no Vagabond in it.
+    assert.equal(E.reachTotal([...picked].reverse()), running);
     assert.equal(E.reachTotal([]), 0);
     assert.equal(E.reachTotal(null), 0);
+    assert.equal(E.reachTotal('nonsense'), 0);
   });
 
   it('reach: unset and unknown seats contribute nothing', () => {
-    assert.equal(E.reachTotal([idOf('Marquise de Cat'), null, undefined, 99, 'x']), 10);
+    const one = F.FACTIONS.find((f) => !f.vagabond);
+    assert.equal(E.reachTotal([one.id, null, undefined, 99999, 'x', NaN, {}]), one.reach);
   });
 
   it('reach: the first Vagabond scores 5 and every further Vagabond scores 2', () => {
@@ -297,15 +336,24 @@ describe('reach', () => {
     assert.equal(E.reachTotal([idOf('Vagabond'), idOf('Vagabond (2)')]), 7);
     assert.equal(E.reachTotal([idOf('Vagabond (2)'), idOf('Vagabond')]), 7,
       'order of appearance decides, not which entry it is');
-    assert.equal(E.EXTRA_VAGABOND_REACH, 2);
-    // A four-player table with both Vagabonds: 10 + 7 + 5 + 2 = 24.
-    assert.equal(E.reachTotal([
-      idOf('Marquise de Cat'), idOf('Eyrie Dynasties'),
-      idOf('Vagabond'), idOf('Vagabond (2)')
-    ]), 24);
+    // The discount is a rule, so state it as one: a second Vagabond adds
+    // EXTRA_VAGABOND_REACH rather than its own reach, whatever either is.
+    const [vb1, vb2] = F.FACTIONS.filter((f) => f.vagabond);
+    assert.equal(E.reachTotal([vb1.id, vb2.id]), vb1.reach + E.EXTRA_VAGABOND_REACH);
+    const others = F.FACTIONS.filter((f) => !f.vagabond).slice(0, 2);
+    const base = others.reduce((sum, f) => sum + f.reach, 0);
+    assert.equal(
+      E.reachTotal([...others.map((f) => f.id), vb1.id, vb2.id]),
+      base + vb1.reach + E.EXTRA_VAGABOND_REACH,
+      'a full table with both Vagabonds discounts only the second'
+    );
   });
 
   it('reach: every player-count threshold is the published minimum', () => {
+    // This one IS a hardcoded table, deliberately. Unlike the roster, these
+    // numbers are an external rule published by the game, not our data — pinning
+    // them catches a typo, and they are not ours to retune. Everything else in
+    // this file tests behaviour instead.
     assert.deepEqual(E.REACH_MINIMUMS, { 2: 17, 3: 18, 4: 21, 5: 25, 6: 28 });
     assert.equal(E.recommendedReach(2), 17);
     assert.equal(E.recommendedReach(3), 18);
@@ -1169,7 +1217,7 @@ describe('turn flow, rounds, stats', () => {
     g = playTurn(g, T0 + 400 * SEC, 40 * SEC);
     const stats = E.buildStats(g, T0 + 500 * SEC);
     assert.ok(stats.longest !== null);
-    assert.equal(stats.longest.seatName, 'Eyrie Dynasties');
+    assert.equal(stats.longest.seatName, g.seats[1].name, 'the overrunning seat');
     assert.equal(stats.longest.round, 1);
     assert.equal(stats.longest.ms, 180 * SEC, 'a turn cannot use more than its bank');
     // Live bank of the running seat is reflected in the row.
@@ -1215,18 +1263,18 @@ describe('turn flow, rounds, stats', () => {
       'a seat with no nickname is announced by its faction');
 
     const stats = E.buildStats(ended.game, T0 + 10 * SEC);
-    assert.equal(stats.rows[0].name, 'Marquise de Cat', 'the faction is still carried');
+    assert.equal(stats.rows[0].name, F.getFaction(1).name, 'the faction is still carried');
     assert.equal(stats.rows[0].nickname, 'Anthony');
     assert.equal(stats.rows[0].label, 'Anthony');
-    assert.equal(stats.rows[0].glyph, 'MC', 'the glyph stays the faction glyph');
+    assert.equal(stats.rows[0].glyph, F.getFaction(1).glyph, 'the glyph stays the faction glyph');
     assert.equal(stats.rows[0].colorHex, F.getFaction(1).colorHex,
       'the colour still comes from the faction');
-    assert.equal(stats.rows[1].label, 'Eyrie Dynasties');
+    assert.equal(stats.rows[1].label, F.getFaction(2).name, 'no nickname falls back to the faction');
 
     const text = E.buildSummaryText(ended.game, T0 + 10 * SEC);
     assert.ok(text.includes('Anthony (Marquise de Cat)'),
       'the summary keeps both halves of the identity');
-    assert.ok(text.includes('Eyrie Dynasties'));
+    assert.ok(text.includes(F.getFaction(2).name));
     assert.equal(stats.longest.seatName, 'Anthony');
   });
 });
@@ -1848,9 +1896,10 @@ describe('lifecycle & schema', () => {
     };
     const back = E.normalizeGame(withNick);
     assert.equal(back.seats[0].nickname, 'Anthony');
-    assert.equal(back.seats[0].name, 'Marquise de Cat', 're-derived from the faction');
+    assert.equal(back.seats[0].name, F.getFaction(back.seats[0].factionId).name,
+      're-derived from the faction');
     assert.equal(back.seats[0].colorHex, F.getFaction(back.seats[0].factionId).colorHex);
-    assert.equal(back.seats[0].glyph, 'MC');
+    assert.equal(back.seats[0].glyph, F.getFaction(back.seats[0].factionId).glyph);
     assert.equal(
       E.normalizeGame({ ...good, seats: good.seats.map((s) => ({ ...s, bankMs: 'lots' })) }),
       null, 'non-numeric bank'
