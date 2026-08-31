@@ -67,3 +67,13 @@ npm test          # 90 tests, engine only — no browser needed
 The suite includes a seeded conservation-law property test: over randomized multi-round games it
 asserts after *every* transition that banked + used time exactly equals granted time, so no path
 through the state machine can quietly create or destroy time.
+
+## Fonts
+
+Root uses Luminari (titles), Mrs Eaves Small Caps (headers) and Baskerville 10 Pro (body).
+All three are commercial and cannot be redistributed here, so each `@font-face` tries the real
+face via `local()` first — on your Mac, Luminari and Baskerville are already installed, so the
+site renders in the genuine faces. Everywhere else (your phone) it falls back to bundled
+open-licensed lookalikes in `fonts/`: Almendra for titles, Libre Baskerville for body, and a
+real small-caps face for headers. The countdown and every scannable digit stay in tabular mono
+by design.

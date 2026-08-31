@@ -13,6 +13,11 @@
 <meta name="apple-mobile-web-app-title" content="Root Timer">
 <meta name="format-detection" content="telephone=no">
 <title>Root Turn Timer</title>
+<!-- Only the two faces on the first screen: the title face for the wordmark and
+     the body face for the blurb and the New game button. The small-caps and
+     bold-body files load on demand. Nothing is fetched off-origin. -->
+<link rel="preload" href="fonts/almendra-700.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/libre-baskerville-400.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="styles.css">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -496,7 +501,7 @@
       <div class="field">
         <label class="field__label" for="name-input">Name</label>
         <input type="text" id="name-input" class="input" maxlength="16" autocomplete="off"
-               autocapitalize="words" spellcheck="false" placeholder="e.g. Priya">
+               autocapitalize="words" spellcheck="false" placeholder="e.g. Anthony">
         <p id="name-error" class="validation" role="status"></p>
       </div>
       <div class="field">

@@ -1,6 +1,6 @@
 /* ═══════════════════════════════════════════════════════════════════════════
    Root Turn Timer — styles.css
-   No @import, no web fonts, no off-origin url().
+   No @import, no off-origin url(). Every font file is bundled in ./fonts/.
 
    Layout contract (the fix for the 2025-08 UX review's B1/B2/B3/B5):
    `#app` is the single 100dvh flex column. Every screen is a flex child with
@@ -8,6 +8,79 @@
    never fall below the fold. Nothing that carries a control is `position:
    fixed` over anything else.
    ═══════════════════════════════════════════════════════════════════════════ */
+
+/* ── 0. Faces ─────────────────────────────────────────────────────────────
+   Root's own typography is Luminari (titles), Mrs Eaves Small Caps (headers)
+   and Baskerville 10 Pro (body). All three are commercial and none may be
+   redistributed here, so every family is LOCAL-FIRST: `src` opens with
+   `local()` so a machine that already has the real face uses it (Luminari and
+   Baskerville both ship with macOS; Baskerville also ships with iOS), and
+   falls through to a bundled OFL stand-in, then to a system font.
+
+   The stand-ins were chosen from rendered specimens of the real app strings,
+   not from names:
+     Almendra           — for Luminari. Pen-drawn, high-contrast, wedge-serif
+                          storybook roman. Keeps conventional letter skeletons,
+                          so "Underground Duchy" survives a glance across a
+                          table; the uncial candidates did not (their `u`
+                          reads as `v`). It is also the most compact, so every
+                          faction name still sets on one line in the seat band.
+     Libre Baskerville  — for Baskerville 10 Pro. A Baskerville drawn for
+                          screens: large x-height and lining figures, so 13–15px
+                          copy and "3:00 allotment" stay solid.
+     Root SC            — for Mrs Eaves Small Caps. Libre Baskerville Bold with
+                          its capitals scaled to true small-cap proportions and
+                          real `smcp`/`c2sc` features added, so the label system
+                          is set in an actual small-caps font rather than the
+                          browser's synthetic scaling. See fonts/README.txt.
+   The mono numeral stack is untouched: the countdown and every scannable digit
+   stay in tabular figures.
+   ────────────────────────────────────────────────────────────────────────── */
+@font-face {
+  font-family: "Root Title";
+  src: local("Luminari"), local("Luminari-Regular"),
+       url("fonts/almendra-400.woff2") format("woff2");
+  font-weight: 100 500;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  /* Luminari has no bold; naming it here means a bold title uses the real face
+     rather than a smeared synthetic one. */
+  font-family: "Root Title";
+  src: local("Luminari"), local("Luminari-Regular"),
+       url("fonts/almendra-700.woff2") format("woff2");
+  font-weight: 600 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Root SC";
+  src: local("Mrs Eaves Small Caps"), local("MrsEavesSmallCaps"),
+       local("Mrs Eaves Roman Small Caps"), local("MrsEavesRomanSmallCaps"),
+       url("fonts/root-smallcaps.woff2") format("woff2");
+  font-weight: 400 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Root Body";
+  src: local("Baskerville 10 Pro"), local("Baskerville10Pro-Roman"),
+       local("Baskerville"), local("Baskerville-Regular"),
+       url("fonts/libre-baskerville-400.woff2") format("woff2");
+  font-weight: 400 500;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Root Body";
+  src: local("Baskerville 10 Pro Bold"), local("Baskerville10Pro-Bold"),
+       local("Baskerville Bold"), local("Baskerville-Bold"),
+       url("fonts/libre-baskerville-700.woff2") format("woff2");
+  font-weight: 600 900;
+  font-style: normal;
+  font-display: swap;
+}
 
 /* ── 1. Design tokens ─────────────────────────────────────────────────────
    Light is parchment and ink; dark is night woodland. Both run the same ember
@@ -69,9 +142,16 @@
 
   /* Type scale — rem, so the OS text-size setting moves it (WCAG 1.4.4).
      Display type (numeral, seat band, primary label) stays on clamp()+vw. */
-  --fs-eyebrow: .6875rem;   /* 11px — tracked all-caps only */
-  --fs-xs: .8125rem;        /* 13px */
-  --fs-sm: .875rem;         /* 14px */
+  --fs-eyebrow: .6875rem;   /* 11px — mono glyph badges only */
+  --fs-label: .875rem;      /* 14px — the small-caps label face. Small caps sit
+                               at ~76% of cap height, so a label needs a larger
+                               nominal size than the 11px sans caps it replaces
+                               to keep the same 8px optical cap height. */
+  --fs-xs: .875rem;         /* 14px — one step up from the old sans scale: a
+                               Baskerville reads lighter than a grotesque, so
+                               the small end of the scale was raised rather
+                               than shipped thin (R11.10 spirit). */
+  --fs-sm: .9375rem;        /* 15px */
   --fs-md: 1rem;            /* 16px */
   --fs-lg: 1.0625rem;       /* 17px */
   --fs-xl: 1.1875rem;       /* 19px */
@@ -81,8 +161,13 @@
   --seat-color: #5A5A63;
   --seat-fg: #FFFFFF;
 
-  --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue",
-          Arial, "Noto Sans", sans-serif;
+  /* Three roles, three faces. Each ends in a system font, so the page is still
+     typeset if every bundled file fails to load. */
+  --font-title: "Root Title", Luminari, "Palatino Linotype", Palatino,
+                Georgia, serif;
+  --font-header: "Root SC", Baskerville, Georgia, "Times New Roman", serif;
+  --font-body: "Root Body", Baskerville, Georgia, "Times New Roman", serif;
+  --font: var(--font-body);
   --font-num: ui-monospace, "SF Mono", "SFMono-Regular", Menlo, Consolas,
               "Roboto Mono", monospace;
 }
@@ -155,9 +240,13 @@ html { font-size: 100%; }
 body {
   background: var(--bg);
   color: var(--text);
-  font-family: var(--font);
+  font-family: var(--font-body);
   font-size: var(--fs-md);
-  line-height: 1.45;
+  /* A serif wants a little more leading than the grotesque did. */
+  line-height: 1.5;
+  /* Lining figures: a Baskerville that defaults to old-style would set "3:00"
+     with descending digits, which is the wrong signal in a timer. */
+  font-variant-numeric: lining-nums;
   /* `auto` (not 100%) so Android Chrome's text boosting and the iOS text-size
      control are both honored — WCAG 1.4.4. */
   -webkit-text-size-adjust: auto;
@@ -166,6 +255,43 @@ body {
 }
 
 [hidden] { display: none !important; }
+
+/* ── 2b. The two named roles ──────────────────────────────────────────────
+   TITLE — screen headings, the seat band, wizard step titles. Almendra's caps
+   sit at .666em against the old sans's ~.72em, so title sizes are nudged up a
+   step and the sans's negative tracking is dropped: a pen-drawn roman needs its
+   sidebearings.
+
+   HEADER — every tracked label in the app. `all-small-caps` hits Root SC's real
+   `smcp`/`c2sc` lookups; text-transform is gone because the feature already
+   folds "ROUND 3" and "Longest turn" into the same small-cap colour. If the
+   font file never arrives, the system serif synthesises small caps, so a label
+   can never fall back to unstyled lowercase.
+   ────────────────────────────────────────────────────────────────────────── */
+.idle__title,
+.wizstep__title,
+.overlay__title,
+.sheet__title,
+.stats__title,
+#seat-band-name {
+  font-family: var(--font-title);
+  letter-spacing: 0;
+}
+
+.idle__title-sub,
+.step-dot,
+.seg-btn,
+#round-pill,
+#state-pill,
+#btn-primary,
+.faction-tile__taken,
+.stats__metric dt,
+#stats-table thead th {
+  font-family: var(--font-header);
+  font-variant-caps: all-small-caps;
+  font-variant-numeric: lining-nums;
+  text-transform: none;
+}
 
 h1, h2, h3, p, dl, dd, figure { margin: 0; }
 ul, ol { margin: 0; padding: 0; list-style: none; }
@@ -384,11 +510,14 @@ button, .seat-chip, #timer, .step-dot, #seat-band, #btn-primary {
 .seg-btn {
   flex: 1 1 0;
   min-height: 40px;
-  padding: 6px 7px;
+  padding: 6px 4px;
   border: 0;
   background: transparent;
   color: var(--text-dim);
-  font-size: var(--fs-eyebrow);
+  /* Small caps are wider than the sans caps they replace, and this segment
+     competes with the seat name for the same row — so it takes the smallest
+     label size rather than stealing width from the identity. */
+  font-size: .75rem;
   font-weight: 700;
   letter-spacing: .03em;
   border-radius: calc(var(--radius) - 3px);
@@ -516,18 +645,18 @@ button, .seat-chip, #timer, .step-dot, #seat-band, #btn-primary {
 }
 .mark { color: var(--accent); }
 .idle__title {
-  font-size: clamp(2.5rem, 13vw, 3.75rem);
-  font-weight: 800;
-  letter-spacing: -.025em;
-  line-height: .95;
+  font-size: clamp(2.75rem, 14vw, 4rem);
+  font-weight: 700;
+  letter-spacing: 0;
+  line-height: 1;
 }
 .idle__title-sub {
   display: block;
-  margin-top: 10px;
-  font-size: clamp(.8125rem, 3.6vw, 1rem);
+  margin-top: 12px;
+  font-size: clamp(1rem, 4.4vw, 1.1875rem);
   font-weight: 700;
-  letter-spacing: .24em;
-  text-transform: uppercase;
+  letter-spacing: .16em;
+  /* Small caps carry width of their own, so the sans's .24em is far too open. */
   color: var(--text-dim);
 }
 .idle__blurb {
@@ -593,10 +722,9 @@ button, .seat-chip, #timer, .step-dot, #seat-band, #btn-primary {
   gap: var(--s1);
   padding-top: var(--s2);
   border-top: 4px solid var(--hairline);
-  font-size: var(--fs-eyebrow);
+  font-size: var(--fs-label);
   font-weight: 700;
-  letter-spacing: .09em;
-  text-transform: uppercase;
+  letter-spacing: .05em;
   color: var(--text-dim);
 }
 .step-dot[data-state="done"] { border-top-color: var(--accent); opacity: .8; }
@@ -606,6 +734,9 @@ button, .seat-chip, #timer, .step-dot, #seat-band, #btn-primary {
   width: 22px; height: 22px;
   border-radius: 50%;
   background: var(--surface-2);
+  /* The rail's step number is a figure, not a label: mono, full height. */
+  font-family: var(--font-num);
+  font-variant-caps: normal;
   font-size: var(--fs-eyebrow);
 }
 .step-dot[aria-current="step"] .step-dot__n { background: var(--accent); color: var(--accent-fg); }
@@ -619,7 +750,7 @@ button, .seat-chip, #timer, .step-dot, #seat-band, #btn-primary {
   padding: 0 calc(var(--safe-right) + var(--s4)) var(--s5) calc(var(--safe-left) + var(--s4));
 }
 .wizstep { max-width: var(--col); margin-inline: auto; padding-top: var(--s5); }
-.wizstep__title { font-size: var(--fs-2xl); font-weight: 800; letter-spacing: -.02em; }
+.wizstep__title { font-size: 1.625rem; font-weight: 700; letter-spacing: 0; line-height: 1.15; }
 .wizstep__hint { margin-top: var(--s1); color: var(--text-dim); font-size: var(--fs-sm); }
 
 .setup__foot {
@@ -644,8 +775,10 @@ button, .seat-chip, #timer, .step-dot, #seat-band, #btn-primary {
   grid-template-columns: 18px minmax(0, 1fr) auto;
   grid-template-areas: "num ident mode";
   align-items: center;
-  gap: var(--gap);
-  padding: var(--s2) 10px;
+  /* Tightened from 8/10 to 6/8: the wider faces need the horizontal room to
+     stay on the seat name, which is the point of the row. */
+  gap: 6px;
+  padding: var(--s2) var(--s2);
   background: var(--surface);
   border: 1.5px solid var(--hairline);
   border-radius: var(--radius-lg);
@@ -670,10 +803,10 @@ button, .seat-chip, #timer, .step-dot, #seat-band, #btn-primary {
   grid-area: ident;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--s2);
   width: 100%;
   min-height: 52px;
-  padding: var(--s1) var(--s2);
+  padding: var(--s1) 6px;
   background: var(--surface-2);
   border: 1.5px solid var(--hairline);
   border-radius: var(--radius);
@@ -697,10 +830,19 @@ button, .seat-chip, #timer, .step-dot, #seat-band, #btn-primary {
 .seat-row__name {
   flex: 1 1 auto;
   min-width: 0;
-  font-size: var(--fs-sm);
+  /* One step below the other identity rows: this is the only row that shares
+     its width with the mode segment, and at 14px every faction word — down to
+     "Underground" — still sets whole. Libre Baskerville's x-height at 14px is
+     larger than the grotesque's was, so nothing is lost. */
+  font-size: var(--fs-xs);
   font-weight: 600;
-  line-height: 1.2;
-  overflow-wrap: anywhere;
+  line-height: 1.25;
+  /* `anywhere` used to be harmless under a narrow grotesque; under a wider
+     Baskerville it started splitting "Woodland Alliance" as "Woodlan / d
+     Alliance". Break at word boundaries first. */
+  overflow-wrap: break-word;
+  word-break: normal;
+  hyphens: none;
 }
 .seat-row__chev { color: var(--text-dim); font-size: 1.25rem; }
 
@@ -746,8 +888,10 @@ button, .seat-chip, #timer, .step-dot, #seat-band, #btn-primary {
   min-width: 0;
   font-size: var(--fs-sm);
   font-weight: 600;
-  line-height: 1.2;
-  overflow-wrap: anywhere;
+  line-height: 1.25;
+  overflow-wrap: break-word;
+  word-break: normal;
+  hyphens: none;
 }
 /* Stacked 44×22 arrows: two full-width targets in one 44px column, so the
    name keeps the horizontal space (MN4). */
@@ -854,7 +998,7 @@ button, .seat-chip, #timer, .step-dot, #seat-band, #btn-primary {
            var(--s3) calc(var(--safe-left) + var(--s4));
   border-bottom: 1px solid var(--hairline);
 }
-.overlay__title { font-size: var(--fs-xl); font-weight: 800; letter-spacing: -.015em; }
+.overlay__title { font-size: 1.3125rem; font-weight: 700; letter-spacing: 0; }
 .overlay__body {
   flex: 1 1 auto;
   min-height: 0;
@@ -915,10 +1059,9 @@ button, .seat-chip, #timer, .step-dot, #seat-band, #btn-primary {
   border-radius: var(--radius-pill);
   background: var(--seat-fg);
   color: var(--seat-color);
-  font-size: var(--fs-eyebrow);
-  font-weight: 800;
-  letter-spacing: .07em;
-  text-transform: uppercase;
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  letter-spacing: .04em;
 }
 .faction-tile[data-taken="false"] .faction-tile__taken { display: none; }
 /* Unavailable is carried by desaturation + the SEAT n pill, not opacity alone,
@@ -974,10 +1117,9 @@ button, .seat-chip, #timer, .step-dot, #seat-band, #btn-primary {
   border-radius: var(--radius-pill);
   background: var(--surface-2);
   border: 1.5px solid var(--hairline);
-  font-family: var(--font-num);
-  font-size: var(--fs-xs);
-  font-weight: 800;
-  letter-spacing: .06em;
+  font-size: var(--fs-label);
+  font-weight: 700;
+  letter-spacing: .05em;
   white-space: nowrap;
 }
 .topbar__rule {
@@ -1065,9 +1207,9 @@ button, .seat-chip, #timer, .step-dot, #seat-band, #btn-primary {
   box-shadow: inset 0 0 0 1px var(--edge-inner);
 }
 #seat-band-name {
-  font-size: clamp(1.625rem, 7vw, 2.5rem);
-  font-weight: 800;
-  letter-spacing: -.02em;
+  font-size: clamp(1.75rem, 7.4vw, 2.625rem);
+  font-weight: 700;
+  letter-spacing: 0;
   line-height: 1.05;
   text-align: center;
   overflow: hidden;
@@ -1108,8 +1250,14 @@ button, .seat-chip, #timer, .step-dot, #seat-band, #btn-primary {
 
 #composition-line,
 #next-up-line {
-  font-size: var(--fs-sm);
+  /* These two are read at arm's length across a table, and a Baskerville at
+     15px is not the same size as a grotesque at 15px — so they move up to the
+     body size proper rather than staying a step below it. */
+  font-size: var(--fs-md);
   font-weight: 600;
+  /* Set solid: PLAY is a fixed-height column, and the body line-height of 1.5
+     would push these two lines past the fold on a 667px phone. */
+  line-height: 1.25;
   color: var(--text-dim);
   text-align: center;
   overflow: hidden;
@@ -1117,17 +1265,17 @@ button, .seat-chip, #timer, .step-dot, #seat-band, #btn-primary {
   white-space: nowrap;
   max-width: 100%;
 }
-#composition-line { margin-top: 2px; }
+#composition-line { margin-top: 3px; }
 
 /* The one place a game state is spelled out in words (MJ2/MJ3/MJ7). */
 #state-pill {
   margin: 6px 0 2px;
   padding: 5px 14px;
   border-radius: var(--radius-pill);
-  font-size: clamp(.8125rem, 3.4vw, 1rem);
-  font-weight: 800;
-  letter-spacing: .12em;
-  text-transform: uppercase;
+  font-size: clamp(1rem, 4.2vw, 1.1875rem);
+  font-weight: 700;
+  letter-spacing: .07em;
+  line-height: 1.15;
   text-align: center;
   max-width: 100%;
   overflow: hidden;
@@ -1146,7 +1294,7 @@ button, .seat-chip, #timer, .step-dot, #seat-band, #btn-primary {
 #state-pill[data-state="expired"] {
   background: var(--expired-fg);
   color: var(--expired-bg);
-  letter-spacing: .08em;
+  letter-spacing: .05em;
 }
 
 /* Low time: a persistent state, not a blink — it survives reduced motion. */
@@ -1207,16 +1355,18 @@ button, .seat-chip, #timer, .step-dot, #seat-band, #btn-primary {
   border-radius: var(--radius-lg);
   background: var(--accent);
   color: var(--accent-fg);
-  font-size: clamp(1.625rem, 7.5vw, 2.5rem);
-  font-weight: 800;
-  letter-spacing: .06em;
-  text-transform: uppercase;
+  /* Small caps stand at ~76% of cap height, so the nominal size rises to hold
+     the same ~20px optical cap height the sans label had at 7.5vw. */
+  font-size: clamp(2rem, 9.5vw, 3rem);
+  font-weight: 700;
+  letter-spacing: .05em;
+  line-height: 1.1;
   cursor: pointer;
   box-shadow: var(--shadow);
   transition: transform 90ms ease, filter 120ms ease;
 }
 #btn-primary:active { transform: scale(.985); filter: brightness(.94); }
-#btn-primary[data-action="end"] { letter-spacing: .04em; }
+#btn-primary[data-action="end"] { letter-spacing: .035em; }
 
 /* ── 11. Expired surface (R7.1) ──────────────────────────────────────────── */
 #app[data-phase="TURN_EXPIRED"] {
@@ -1266,7 +1416,7 @@ button, .seat-chip, #timer, .step-dot, #seat-band, #btn-primary {
   padding: calc(var(--safe-top) + var(--s5)) calc(var(--safe-right) + var(--s4))
            var(--s5) calc(var(--safe-left) + var(--s4));
 }
-.stats__title { font-size: var(--fs-3xl); font-weight: 800; letter-spacing: -.02em; }
+.stats__title { font-size: 1.875rem; font-weight: 700; letter-spacing: 0; line-height: 1.15; }
 
 .stats__summary {
   display: grid;
@@ -1281,11 +1431,10 @@ button, .seat-chip, #timer, .step-dot, #seat-band, #btn-primary {
   text-align: center;
 }
 .stats__metric dt {
-  font-size: clamp(9.5px, 2.7vw, 11px);
+  font-size: clamp(11.5px, 3.2vw, 14px);
   font-weight: 700;
-  letter-spacing: .05em;
+  letter-spacing: .04em;
   white-space: nowrap;
-  text-transform: uppercase;
   color: var(--text-dim);
 }
 .stats__metric dd {
@@ -1336,10 +1485,9 @@ button, .seat-chip, #timer, .step-dot, #seat-band, #btn-primary {
 #stats-table thead th {
   position: sticky; top: 0;
   background: var(--surface-2);
-  font-size: var(--fs-eyebrow);
-  font-weight: 800;
-  letter-spacing: .06em;
-  text-transform: uppercase;
+  font-size: var(--fs-label);
+  font-weight: 700;
+  letter-spacing: .04em;
   color: var(--text-dim);
   border-bottom: 1px solid var(--hairline);
 }
@@ -1475,7 +1623,7 @@ button, .seat-chip, #timer, .step-dot, #seat-band, #btn-primary {
   gap: var(--s3);
   margin-bottom: var(--s1);
 }
-.sheet__title { font-size: var(--fs-xl); font-weight: 800; letter-spacing: -.015em; }
+.sheet__title { font-size: 1.3125rem; font-weight: 700; letter-spacing: 0; }
 .sheet__text { margin-top: 6px; color: var(--text-dim); font-size: var(--fs-sm); }
 .sheet__note {
   flex: 0 0 auto;
@@ -1597,12 +1745,12 @@ button, .seat-chip, #timer, .step-dot, #seat-band, #btn-primary {
   }
   #timer { flex: 1 0 100%; }
   #state-pill { flex: 1 0 100%; margin: 2px 0; }
-  #composition-line, #next-up-line { font-size: var(--fs-xs); }
-  #btn-primary { min-height: max(26vh, 160px); font-size: clamp(1.375rem, 6.5vw, 2rem); }
+  #composition-line, #next-up-line { font-size: var(--fs-sm); }
+  #btn-primary { min-height: max(26vh, 160px); font-size: clamp(1.6875rem, 8vw, 2.5rem); }
   #secondary-row { margin-bottom: var(--s3); min-height: 56px; }
   #btn-pause, .btn--secondary { min-height: 56px; }
   #seat-band { min-height: 52px; margin-top: 6px; }
-  #seat-band-name { font-size: clamp(1.375rem, 6vw, 2rem); }
+  #seat-band-name { font-size: clamp(1.5rem, 6.4vw, 2.125rem); }
   #turn-strip { padding-bottom: 6px; }
   .seat-chip { min-height: 42px; }
 }
@@ -1633,7 +1781,8 @@ button, .seat-chip, #timer, .step-dot, #seat-band, #btn-primary {
   #timer-value { font-size: min(clamp(48px, 13vw, 130px), 24dvh); }
   #timer[data-len="7"] #timer-value,
   #timer[data-len="8"] #timer-value { font-size: min(clamp(38px, 10vw, 104px), 19dvh); }
-  #seat-band-name { font-size: clamp(1.125rem, 3.4vw, 1.75rem); }
+  #seat-band-name { font-size: clamp(1.1875rem, 3.6vw, 1.875rem); }
+  #btn-primary { font-size: clamp(1.5rem, 4.6vw, 2.25rem); }
   #app[data-screen="play"] #toast {
     left: 25%;
     bottom: calc(var(--safe-bottom) + 8px);

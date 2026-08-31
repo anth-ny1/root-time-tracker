@@ -74,7 +74,7 @@ export const MIN_SEATS = 2;
 export const MAX_SEATS = 6;
 
 /** Window inside which a repeat activation of one control is ignored (13.11). */
-export const DOUBLE_TAP_GUARD_MS = 400;
+export const DOUBLE_TAP_GUARD_MS = 200;
 /** How long "+ Extra time" stays armed as "Confirm" before disarming (R6.4). */
 export const CONFIRM_WINDOW_MS = 3000;
 /** Toast lifetime (R6.9). */
