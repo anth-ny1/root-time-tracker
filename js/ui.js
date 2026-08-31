@@ -1080,6 +1080,14 @@ export function renderFactionPicker(seatIndex, setup) {
     tile.setAttribute('aria-disabled', 'false');
     tile.setAttribute('aria-pressed', mine ? 'true' : 'false');
     paint(tile, faction.colorHex, faction.fgHex);
+    // Portrait keyed by faction id — the files are art/factions/<id>.webp, so
+    // factions.js carries no filenames and stays pure data.
+    const art = tile.querySelector('.faction-tile__art');
+    if (art) {
+      art.src = `art/factions/${faction.id}.webp`;
+      // A missing portrait must not leave a broken-image glyph on the tile.
+      art.addEventListener('error', () => { art.remove(); }, { once: true });
+    }
     setText(tile.querySelector('.faction-tile__glyph'), faction.glyph);
     setText(tile.querySelector('.faction-tile__name'), faction.name);
     setText(tile.querySelector('.faction-tile__reach'), `Reach ${faction.reach}`);

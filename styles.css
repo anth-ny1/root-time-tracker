@@ -1922,7 +1922,88 @@ button, .seat-chip, #timer, .step-dot, #seat-band, #btn-primary,
    still tappable — the tap swaps the two seats. */
 /* Taller than the pre-Homeland tile: the name reserves two lines, and the SEAT
    pill now has to sit under them without being clipped at 375px. */
-.faction-tile { position: relative; overflow: hidden; min-height: 116px; }
+.faction-tile { position: relative; overflow: hidden; min-height: 132px; }
+
+/* ── Faction portraits ───────────────────────────────────────────────────────
+   Kyle Ferrin's character art, one per faction, anchored bottom-right of its
+   tile and bled off the corner so the tile reads as a card with a figure on it
+   rather than a photo in a frame. The text keeps the left half to itself: the
+   art is set behind everything and faded toward the label side, so a light
+   portrait can never eat a dark name. */
+/* ── FACTION PORTRAIT KNOBS ───────────────────────────────────────────────────
+   Everything about how the character art sits in its tile is one of these six
+   variables. Change them here; nothing else needs touching.
+
+     --art-h        how tall the art box is, as a % of the tile. >100% bleeds
+                    the figure off the bottom edge. 100% = fully inside.
+     --art-w        how wide the art box may get, as a % of the tile.
+     --art-right    horizontal bleed. 0 = flush with the right edge,
+                    negative = hangs off it.
+     --art-bottom   vertical bleed. 0 = sits on the bottom edge.
+     --art-fade     where the left-to-right fade finishes becoming solid.
+                    Smaller = less of the figure is faded away (softer bleed).
+     --art-opacity  overall strength of the portrait.
+
+   Per-faction overrides go in the block at the bottom of this section — the
+   art is not all the same shape, and a couple of them need a nudge. */
+.faction-tile {
+  --art-h: 106%;
+  --art-w: 56%;
+  --art-right: -2%;
+  --art-bottom: -3%;
+  --art-fade: 22%;
+  --art-opacity: .97;
+}
+.faction-tile__art {
+  position: absolute;
+  right: var(--art-right);
+  bottom: var(--art-bottom);
+  width: auto;
+  height: var(--art-h);
+  max-width: var(--art-w);
+  object-fit: contain;
+  object-position: right bottom;
+  z-index: 0;
+  pointer-events: none;
+  user-select: none;
+  opacity: var(--art-opacity);
+  /* Feather the inner edge so the figure emerges from the colour field rather
+     than ending in a hard line. The fade is short now: it only softens the
+     overlap with the label, it does not erase half the character. */
+  -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 var(--art-fade), #000 100%);
+  mask-image: linear-gradient(to right, transparent 0%, #000 var(--art-fade), #000 100%);
+  filter: drop-shadow(0 2px 3px rgb(0 0 0 / .24));
+}
+/* Everything else on the tile sits above the portrait. */
+.faction-tile > *:not(.faction-tile__art) { position: relative; z-index: 1; }
+/* A taken faction dims its portrait so the strike and the seat pill stay first. */
+.faction-tile[data-taken="true"] .faction-tile__art { opacity: calc(var(--art-opacity) - .4); }
+
+/* ── Per-faction nudges ──────────────────────────────────────────────────────
+   The source images are not one shape. A wide one (the bat is 420x286) fitted
+   into a tall box by `contain` ends up small and parked at the bottom, so it
+   gets a shorter box and no vertical bleed. Ids match js/factions.js. */
+.faction-tile[data-faction-id="14"] {   /* Twilight Council — wide, wings out */
+  --art-h: 74%;
+  --art-w: 62%;
+  --art-bottom: 6%;
+  --art-right: -1%;
+}
+.faction-tile[data-faction-id="13"] {   /* Knaves of the Deepwood — wide tail */
+  --art-h: 88%;
+  --art-w: 60%;
+  --art-bottom: 2%;
+}
+.faction-tile[data-faction-id="8"] {    /* Underground Duchy — wide, low mass */
+  --art-h: 90%;
+  --art-w: 60%;
+  --art-bottom: 2%;
+}
+.faction-tile[data-faction-id="11"] {   /* Keepers in Iron — tall, narrow */
+  --art-h: 112%;
+  --art-w: 44%;
+}
+
 .faction-tile__top {
   display: flex;
   align-items: baseline;
@@ -2178,3 +2259,10 @@ button, .seat-chip, #timer, .step-dot, #seat-band, #btn-primary,
   .blob > .blob-art { display: none; }
   .blob { border: 1px solid CanvasText !important; }
 }
+
+
+/* The text column stops well clear of the figure. Declared last so nothing
+   earlier in the file widens it back. */
+.faction-tile .faction-tile__name { max-width: 52%; }
+.faction-tile .faction-tile__top { max-width: 74%; }
+.faction-tile .faction-tile__taken { position: relative; z-index: 2; }
