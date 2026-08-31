@@ -1335,33 +1335,25 @@ function wireEvents() {
   on('btn-pause', () => onPauseToggle());
   on('btn-extra', () => onExtra());
   on('btn-undo', () => onUndo());
-  on('btn-menu', (ev) => {
-    pauseIfRunning();
-    render();
-    UI.openSheet('menu-sheet', ev.currentTarget);
-  });
-  on('btn-menu-close', () => UI.closeSheets());
   on('btn-gap-restore', () => act((now) => E.restoreGap(game, now), { control: 'gap' }));
   on('btn-gap-dismiss', () => act(() => E.dismissGap(game), { control: 'gap' }));
 
-  // ── Menu sheet ──
-  on('btn-menu-pause', () => {
-    UI.closeSheets(false);
-    onPauseToggle();
-  });
-  on('btn-menu-stats', () => {
+  // ── In-game action rail ──
+  on('btn-stats-peek', () => {
+    // Peeking at the tally must not spend anyone's time (R5.4).
     pauseIfRunning();
     UI.closeSheets(false);
     vs.statsMode = 'peek';
     vs.screen = 'stats';
     render();
   });
-  on('btn-menu-settings', (ev) => {
+  on('btn-settings-open', (ev) => {
+    pauseIfRunning();
     UI.closeSheets(false);
     if (game) UI.renderLiveSettings(game.settings);
     UI.openSheet('settings-sheet', ev.currentTarget);
   });
-  on('btn-menu-end-game', (ev) => {
+  on('btn-end-game', (ev) => {
     UI.closeSheets(false);
     pendingConfirm = () => {
       if (!act((now) => E.endGame(game, now), { control: 'endgame' })) return;
@@ -1375,7 +1367,7 @@ function wireEvents() {
       confirmLabel: 'End game'
     }, ev.currentTarget);
   });
-  on('btn-menu-abandon', (ev) => {
+  on('btn-abandon', (ev) => {
     UI.closeSheets(false);
     pendingConfirm = () => {
       rosterFrom(game);

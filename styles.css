@@ -1059,9 +1059,14 @@ button, .seat-chip, #timer, .step-dot, #seat-band, #btn-primary,
   flex: 0 0 auto;
   display: flex;
   align-items: center;
-  gap: var(--gap);
-  padding: calc(var(--safe-top) + 6px) 10px 6px 10px;
+  gap: 2px;
+  padding: calc(var(--safe-top) + 6px) 8px 6px 8px;
 }
+/* The rule separates the round from the actions and absorbs whatever slack is
+   left. It yields first: on a narrow phone it collapses to nothing rather than
+   pushing the last action off the edge. */
+#play-topbar .topbar__rule { margin: 0 4px; flex: 1 1 0; min-width: 0; }
+#play-topbar #round-pill { min-width: 0; }
 
 #round-pill {
   flex: 0 0 auto;
@@ -1079,6 +1084,50 @@ button, .seat-chip, #timer, .step-dot, #seat-band, #btn-primary,
   height: 1px;
   min-width: 0;
   background: var(--hairline);
+}
+
+/* ── In-game actions: a rail of labelled icons, not a dropdown ───────────────
+   Every option that used to hide behind the ⋯ menu is on the screen. The
+   caption matters more than the icon at arm's length across a table, so both
+   ship; the caption is what makes an unfamiliar glyph legible. */
+.topbar__action {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  width: auto;
+  min-width: var(--tap);
+  min-height: var(--tap);
+  /* No horizontal padding: five labelled actions plus the round have to fit
+     across 375px, and the 44px min-width already guarantees the tap target. */
+  padding: 2px 0;
+  line-height: 1;
+}
+.topbar__action-label {
+  font-family: var(--font-header);
+  font-size: .625rem;          /* 10px — a caption, not body copy */
+  font-variant-caps: all-small-caps;
+  letter-spacing: .02em;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+}
+/* Ending or discarding a game is not the same kind of act as viewing stats.
+   Both already route through a two-step confirm; the colour is the warning that
+   comes before the tap, and they sit at the end of the rail, furthest from
+   Undo, so a mis-reach lands on something harmless. */
+.topbar__action--danger { color: var(--danger); }
+.topbar__action:disabled { opacity: .38; }
+.topbar__action:not(:disabled):active { background: var(--surface-2); }
+
+/* Below ~360px five captioned actions plus the round no longer fit, and the
+   last one would fall off the edge. The captions go, not the actions: the
+   aria-label carries the same words to a screen reader either way. */
+@media (max-width: 359px) {
+  .topbar__action-label { display: none; }
+  .topbar__action { min-width: 40px; }
 }
 
 /* The strip gets its own full-width row, so every seat is visible at every

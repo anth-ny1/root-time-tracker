@@ -243,18 +243,41 @@
     <header id="play-topbar">
       <span id="round-pill" aria-label="Round 1">R1</span>
       <span class="topbar__rule" aria-hidden="true"></span>
-      <button type="button" id="btn-undo" class="btn btn--icon btn--top" aria-label="Undo last turn change" disabled aria-disabled="true">
+      <button type="button" id="btn-undo" class="btn btn--top topbar__action" aria-label="Undo last turn change" disabled aria-disabled="true">
         <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false">
           <path d="M4 9h11a5 5 0 0 1 0 10h-4M4 9l4-4M4 9l4 4" fill="none" stroke="currentColor"
                 stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
         </svg>
+        <span class="topbar__action-label">Undo</span>
       </button>
-      <button type="button" id="btn-menu" class="btn btn--icon btn--top" aria-label="Open game menu" aria-haspopup="dialog">
+      <button type="button" id="btn-stats-peek" class="btn btn--top topbar__action" aria-label="View stats without ending the game">
         <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false">
-          <circle cx="5" cy="12" r="2" fill="currentColor"/>
-          <circle cx="12" cy="12" r="2" fill="currentColor"/>
-          <circle cx="19" cy="12" r="2" fill="currentColor"/>
+          <path d="M5 20V11M12 20V4M19 20v-6" fill="none" stroke="currentColor"
+                stroke-width="2.4" stroke-linecap="round"/>
         </svg>
+        <span class="topbar__action-label">Stats</span>
+      </button>
+      <button type="button" id="btn-settings-open" class="btn btn--top topbar__action" aria-label="Timer, alerts and screen settings">
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false">
+          <path d="M9.89 5.11 L10.09 2.18 L13.91 2.18 L14.11 5.11 L15.38 5.64 L17.59 3.71 L20.29 6.41 L18.36 8.62 L18.89 9.89 L21.82 10.09 L21.82 13.91 L18.89 14.11 L18.36 15.38 L20.29 17.59 L17.59 20.29 L15.38 18.36 L14.11 18.89 L13.91 21.82 L10.09 21.82 L9.89 18.89 L8.62 18.36 L6.41 20.29 L3.71 17.59 L5.64 15.38 L5.11 14.11 L2.18 13.91 L2.18 10.09 L5.11 9.89 L5.64 8.62 L3.71 6.41 L6.41 3.71 L8.62 5.64 Z"
+                fill="none" stroke="currentColor" stroke-width="1.9"
+                stroke-linejoin="round" stroke-linecap="round"/>
+          <circle cx="12" cy="12" r="3.1" fill="none" stroke="currentColor" stroke-width="1.9"/>
+        </svg>
+        <span class="topbar__action-label">Settings</span>
+      </button>
+      <button type="button" id="btn-end-game" class="btn btn--top topbar__action topbar__action--danger" aria-label="End the game and show the final tally">
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false">
+          <rect x="5.5" y="5.5" width="13" height="13" rx="2.4" fill="none" stroke="currentColor" stroke-width="2.2"/>
+        </svg>
+        <span class="topbar__action-label">End</span>
+      </button>
+      <button type="button" id="btn-abandon" class="btn btn--top topbar__action topbar__action--danger" aria-label="Abandon the game and discard it">
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false">
+          <path d="M6 7h12M10 7V5.4A1.4 1.4 0 0 1 11.4 4h1.2A1.4 1.4 0 0 1 14 5.4V7M7.6 7l.8 11.2A1.8 1.8 0 0 0 10.2 20h3.6a1.8 1.8 0 0 0 1.8-1.8L16.4 7"
+                fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <span class="topbar__action-label">Discard</span>
       </button>
     </header>
 
@@ -344,38 +367,6 @@
 
   <!-- ══ Scrim (shared backdrop) ═══════════════════════════════════════════ -->
   <div id="scrim" data-open="false"></div>
-
-  <!-- ══ Menu sheet ════════════════════════════════════════════════════════ -->
-  <div id="menu-sheet" class="sheet" data-open="false" role="dialog" aria-modal="true" aria-labelledby="menu-sheet-title">
-    <div class="sheet__grip" aria-hidden="true"></div>
-    <div class="sheet__head">
-      <h2 id="menu-sheet-title" class="sheet__title">Game menu</h2>
-      <button type="button" id="btn-menu-close" class="btn btn--icon" aria-label="Close menu">×</button>
-    </div>
-    <p id="menu-paused-note" class="sheet__note">Paused — the clock resumes only when you say so.</p>
-    <div class="sheet__body sheet__body--scroll">
-      <button type="button" id="btn-menu-pause" class="menu-item">
-        <span class="menu-item__label">Pause</span>
-        <span class="menu-item__note">Stop the clock</span>
-      </button>
-      <button type="button" id="btn-menu-stats" class="menu-item">
-        <span class="menu-item__label">View stats</span>
-        <span class="menu-item__note">Peek without ending anything</span>
-      </button>
-      <button type="button" id="btn-menu-settings" class="menu-item">
-        <span class="menu-item__label">Settings</span>
-        <span class="menu-item__note">Timer, alerts, screen</span>
-      </button>
-      <button type="button" id="btn-menu-end-game" class="menu-item menu-item--danger">
-        <span class="menu-item__label">End game</span>
-        <span class="menu-item__note">Finish and show the final tally</span>
-      </button>
-      <button type="button" id="btn-menu-abandon" class="menu-item menu-item--danger">
-        <span class="menu-item__label">Abandon game</span>
-        <span class="menu-item__note">Discard it without stats</span>
-      </button>
-    </div>
-  </div>
 
   <!-- ══ Live settings sheet ═══════════════════════════════════════════════ -->
   <div id="settings-sheet" class="sheet sheet--tall" data-open="false" role="dialog" aria-modal="true" aria-labelledby="settings-sheet-title">

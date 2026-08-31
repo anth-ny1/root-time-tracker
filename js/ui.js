@@ -24,7 +24,7 @@ const DEFAULT_COLOR = '#5A5A63';
 const DEFAULT_FG = '#FFFFFF';
 
 /** Every sheet/overlay that participates in the shared scrim. */
-const SHEET_IDS = ['menu-sheet', 'settings-sheet', 'confirm-sheet', 'faction-picker', 'nickname-editor'];
+const SHEET_IDS = ['settings-sheet', 'confirm-sheet', 'faction-picker', 'nickname-editor'];
 
 /** @type {Map<string, HTMLElement|null>} */
 const cache = new Map();
@@ -624,17 +624,8 @@ export function renderPlay(game, now, vs) {
   setAttr(primary, 'aria-label',
     isStart ? `Start turn for ${seat.name}` : `End turn for ${seat.name}`);
 
-  setHidden(el('menu-paused-note'), game.phase !== 'TURN_PAUSED');
-
-  // The menu's pause item mirrors the secondary control, because opening the
-  // menu itself pauses a running turn (R5.4).
-  const menuPause = el('btn-menu-pause');
-  if (menuPause) {
-    setText(menuPause.querySelector('.menu-item__label'), paused ? 'Resume' : 'Pause');
-    setText(menuPause.querySelector('.menu-item__note'),
-      paused ? 'Restart the clock' : 'Stop the clock');
-    setDisabled(menuPause, !(running || paused));
-  }
+  // The pause state is shown by the dedicated Pause control and the phase
+  // attribute; there is no menu mirroring it any more.
 }
 
 /**
