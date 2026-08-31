@@ -335,7 +335,7 @@ input[type="checkbox"],
   transform: scale(.975);
   filter: brightness(.95);
 }
-.faction-tile[data-taken="true"]:active { transform: none; filter: grayscale(.92); }
+
 
 button, .seat-chip, #timer, .step-dot, #seat-band, #btn-primary,
 /* Order rows are draggable surfaces, so a press must lift the row rather than
@@ -1036,9 +1036,10 @@ button, .seat-chip, #timer, .step-dot, #seat-band, #btn-primary,
 }
 .faction-tile[data-taken="false"] .faction-tile__taken { display: none; }
 .faction-tile[data-taken="true"] {
-  filter: grayscale(.92);
-  opacity: .86;
-  cursor: default;
+  /* Deliberately identical to an untaken tile. A taken faction keeps its full
+     colour and portrait; the seat pill is the only thing that marks it, because
+     tapping it swaps rather than being refused. */
+  cursor: pointer;
 }
 
 .color-grid {
@@ -1977,7 +1978,7 @@ button, .seat-chip, #timer, .step-dot, #seat-band, #btn-primary,
 /* Everything else on the tile sits above the portrait. */
 .faction-tile > *:not(.faction-tile__art) { position: relative; z-index: 1; }
 /* A taken faction dims its portrait so the strike and the seat pill stay first. */
-.faction-tile[data-taken="true"] .faction-tile__art { opacity: calc(var(--art-opacity) - .4); }
+/* A taken faction keeps its portrait at full strength — see the pill. */
 
 /* ── Per-faction nudges ──────────────────────────────────────────────────────
    The source images are not one shape. A wide one (the bat is 420x286) fitted
@@ -2018,32 +2019,18 @@ button, .seat-chip, #timer, .step-dot, #seat-band, #btn-primary,
   opacity: .82;
   white-space: nowrap;
 }
-.faction-tile[data-taken="true"],
-.faction-tile[data-taken="true"]:active {
-  filter: none;
-  opacity: 1;
-  cursor: pointer;
-}
-.faction-tile__strike { display: none; }
-.faction-tile[data-taken="true"] .faction-tile__strike {
-  display: block;
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  /* One corner-to-corner slash, drawn in the tile's own paired foreground so it
-     always clears contrast against the seat colour. */
-  background: linear-gradient(to bottom right,
-    transparent calc(50% - 2.5px),
-    var(--seat-fg) calc(50% - 2.5px),
-    var(--seat-fg) calc(50% + 2.5px),
-    transparent calc(50% + 2.5px));
-  opacity: .9;
-}
+
 .faction-tile[data-taken="true"] .faction-tile__taken,
 .faction-tile[data-mine="true"] .faction-tile__taken {
   display: inline-block;
   position: relative;
   z-index: 1;
+  /* The pill now carries a typed name, not just "SEAT 3", so it has to cope
+     with a long one without pushing into the portrait. */
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 /* The seat's own current faction: outlined, and labelled with its own seat. */
 .faction-tile[aria-pressed="true"] {
@@ -2122,6 +2109,14 @@ button, .seat-chip, #timer, .step-dot, #seat-band, #btn-primary,
    Only __fill and __ink take colour from the theme; the middle two are
    deliberately colour-agnostic so they work on parchment, stone and every
    faction colour without a second set of tokens. */
+/* The base is the safety net: same shape, same colour, NO filter. If a
+   filter or gradient reference fails to resolve — which WebKit does whenever
+   the defs are unreachable — the textured layers vanish and this one still
+   paints the slab. Texture is allowed to fail; the shape is not. */
+.blob > .blob-art .blob-art__base {
+  fill: var(--blob-fill, var(--surface));
+  stroke: none;
+}
 .blob > .blob-art .blob-art__fill {
   fill: var(--blob-fill, var(--surface));
   stroke: none;
@@ -2143,7 +2138,9 @@ button, .seat-chip, #timer, .step-dot, #seat-band, #btn-primary,
   vector-effect: non-scaling-stroke;
   stroke-linejoin: round;
   stroke-linecap: round;
-  filter: url(#rt-ink);
+  /* No displacement filter here on purpose: the tears are already in the path,
+     and a filter on the one layer that draws the outline is not worth the risk
+     of it disappearing. */
 }
 /* The wash and the fibre are texture, not information. A viewer who has asked
    for less, or a browser that cannot filter, still gets the flat shape. */
@@ -2266,3 +2263,58 @@ button, .seat-chip, #timer, .step-dot, #seat-band, #btn-primary,
 .faction-tile .faction-tile__name { max-width: 52%; }
 .faction-tile .faction-tile__top { max-width: 74%; }
 .faction-tile .faction-tile__taken { position: relative; z-index: 2; }
+
+
+/* ══════════════════════════════════════════════════════════════════════════
+   19. HEAD BADGES
+
+   Every small faction badge — the turn strip, the seat rows, the turn-order
+   list, the stats table, the picker tile — shows the character's face instead
+   of its two-letter shorthand. The letters are still in the DOM: they are what
+   a screen reader reads, and `paintGlyph` puts them back on screen if the crop
+   fails to load, so a badge is never blank.
+   ══════════════════════════════════════════════════════════════════════════ */
+.has-head {
+  position: relative;
+  overflow: hidden;
+  /* The shorthand is hidden, not removed. */
+  color: transparent;
+  /* Faces are drawn on white paper, so a seat-coloured ground behind them
+     keeps the badge reading as that faction even before the art loads. */
+  background-color: var(--seat-color);
+}
+.glyph-head {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 42%;   /* faces sit above the middle of a square crop */
+  pointer-events: none;
+  user-select: none;
+}
+/* Sizing per badge. The seat row and the stats row already draw a coloured
+   swatch around their glyph, so there the head fills that swatch instead of
+   sitting inside it as a smaller square. */
+.seat-row__swatch, .stats-row__swatch { position: relative; }
+.seat-row__swatch .has-head,
+.stats-row__swatch .has-head {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background-color: transparent;
+}
+.faction-tile__glyph.has-head {
+  display: inline-block;
+  width: 30px; height: 30px;
+  border-radius: 7px;
+  box-shadow: inset 0 0 0 1.5px var(--seat-fg);
+}
+.seat-chip__glyph.has-head {
+  display: block;
+  width: 30px; height: 30px;
+  margin: 0 auto 1px;
+  border-radius: 7px;
+  box-shadow: inset 0 0 0 1.5px var(--seat-fg);
+}
+.order-row__glyph.has-head { border-radius: 7px; }

@@ -1924,6 +1924,7 @@ export function buildStats(game, now) {
     name: seat.name,
     nickname: seat.nickname,
     label: seatLabel(seat),
+    factionId: seat.factionId,
     glyph: seat.glyph,
     colorHex: seat.colorHex,
     fgHex: seat.fgHex,

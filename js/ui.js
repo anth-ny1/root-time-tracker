@@ -516,7 +516,7 @@ function renderTurnStrip(game, now) {
     paint(chip, seat.colorHex, seat.fgHex);
     const glyph = chip.querySelector('.seat-chip__glyph');
     const badge = chip.querySelector('.seat-chip__badge');
-    setText(glyph, seat.glyph);
+    paintGlyph(glyph, seat.factionId, seat.glyph);
     setText(badge, formatBadge(seatBankMs(game, seat.id, now)));
     chip.setAttribute('aria-label',
       `${seatLabel(seat)}${seat.nickname ? `, ${seat.name}` : ''}, `
@@ -726,7 +726,7 @@ export function renderStats(game, now, vs) {
     if (!tr || !body) break;
     tr.dataset.seatId = row.seatId;
     paint(tr.querySelector('.stats-row__swatch'), row.colorHex, row.fgHex);
-    setText(tr.querySelector('.stats-row__glyph'), row.glyph);
+    paintGlyph(tr.querySelector('.stats-row__glyph'), row.factionId, row.glyph);
     setText(tr.querySelector('.stats-row__name'), row.label);
     const statsSub = tr.querySelector('.stats-row__sub');
     setText(statsSub, row.nickname ? row.name : '');
@@ -771,6 +771,41 @@ function syncTableScroll() {
 // ─────────────────────────────────────────────────────────────────────────────
 
 /**
+ * Fill a small faction badge with the character's head, keeping the two-letter
+ * shorthand underneath as the fallback.
+ *
+ * The letters stay in the DOM rather than being replaced: they are what a
+ * screen reader announces, and they come back visible if the crop fails to
+ * load, so a badge is never empty.
+ *
+ * @param {Element|null} node A `.*__glyph` element.
+ * @param {number|null} factionId
+ * @param {string} glyph Two-letter shorthand.
+ * @returns {void}
+ */
+export function paintGlyph(node, factionId, glyph) {
+  if (!node) return;
+  setText(node, glyph);
+  const existing = node.querySelector('.glyph-head');
+  if (existing) existing.remove();
+  node.classList.remove('has-head');
+  if (typeof factionId !== 'number') return;
+  const img = document.createElement('img');
+  img.className = 'glyph-head';
+  img.src = `art/factions/head/${factionId}.webp`;
+  img.alt = '';
+  img.setAttribute('aria-hidden', 'true');
+  img.loading = 'lazy';
+  img.decoding = 'async';
+  img.addEventListener('error', () => {
+    img.remove();
+    node.classList.remove('has-head');
+  }, { once: true });
+  node.classList.add('has-head');
+  node.appendChild(img);
+}
+
+/**
  * Everything needed to draw one setup seat, with sane placeholders while it is
  * still being configured.
  *
@@ -781,7 +816,8 @@ function syncTableScroll() {
  *
  * @param {{factionId:number|null, nickname?:string}} spec
  * @returns {{name:string, nickname:string, label:string, sub:string,
- *   glyph:string, colorHex:string, fgHex:string, configured:boolean}}
+ *   factionId:number|null, glyph:string, colorHex:string, fgHex:string,
+ *   configured:boolean}}
  */
 export function specDisplay(spec) {
   const faction = getFaction((spec && spec.factionId) ?? NaN);
@@ -792,6 +828,7 @@ export function specDisplay(spec) {
     nickname,
     label: nickname || name || 'Choose…',
     sub: nickname && name ? name : '',
+    factionId: faction ? faction.id : null,
     glyph: faction ? faction.glyph : '··',
     colorHex: faction ? faction.colorHex : DEFAULT_COLOR,
     fgHex: faction ? faction.fgHex : DEFAULT_FG,
@@ -879,7 +916,7 @@ function renderStep1(setup) {
     row.dataset.seatIndex = String(index);
     setText(row.querySelector('.seat-row__num'), String(index + 1));
     paint(row.querySelector('.seat-row__swatch'), view.colorHex, view.fgHex);
-    setText(row.querySelector('.seat-row__glyph'), view.glyph);
+    paintGlyph(row.querySelector('.seat-row__glyph'), view.factionId, view.glyph);
     setText(row.querySelector('.seat-row__name'), view.label);
     const sub = row.querySelector('.seat-row__sub');
     setText(sub, view.sub);
@@ -921,7 +958,7 @@ function renderStep2(setup) {
     setText(row.querySelector('.order-row__pos'), String(index + 1));
     const glyph = row.querySelector('.order-row__glyph');
     paint(glyph, view.colorHex, view.fgHex);
-    setText(glyph, view.glyph);
+    paintGlyph(glyph, view.factionId, view.glyph);
     setText(row.querySelector('.order-row__name'), view.label);
     const up = row.querySelector('.btn-order-up');
     const down = row.querySelector('.btn-order-down');
@@ -1088,13 +1125,20 @@ export function renderFactionPicker(seatIndex, setup) {
       // A missing portrait must not leave a broken-image glyph on the tile.
       art.addEventListener('error', () => { art.remove(); }, { once: true });
     }
-    setText(tile.querySelector('.faction-tile__glyph'), faction.glyph);
+    paintGlyph(tile.querySelector('.faction-tile__glyph'), faction.id, faction.glyph);
     setText(tile.querySelector('.faction-tile__name'), faction.name);
     setText(tile.querySelector('.faction-tile__reach'), `Reach ${faction.reach}`);
+    // The pill names whoever holds the faction: their nickname if they typed
+    // one, and the seat number otherwise. It is the only marker a taken tile
+    // gets — no strike, no desaturation — because tapping it swaps the two
+    // seats rather than being refused.
+    const holder = taken ? owner : (mine ? seatIndex : -1);
+    const holderName = holder < 0 ? '' : String(setup.seats[holder].nickname || '').trim();
     setText(tile.querySelector('.faction-tile__taken'),
-      taken ? `SEAT ${owner + 1}` : (mine ? `SEAT ${seatIndex + 1}` : ''));
+      holder < 0 ? '' : (holderName || `SEAT ${holder + 1}`));
+    const heldBy = holderName || `seat ${holder + 1}`;
     tile.setAttribute('aria-label', taken
-      ? `${faction.name}, reach ${faction.reach}, taken by seat ${owner + 1}. Tap to swap.`
+      ? `${faction.name}, reach ${faction.reach}, taken by ${heldBy}. Tap to swap.`
       : `${faction.name}, reach ${faction.reach}${mine ? ', this seat' : ''}`);
     grid.appendChild(tile);
   }
