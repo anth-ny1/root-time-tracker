@@ -14,7 +14,7 @@ import * as E from './engine.js';
 import * as S from './storage.js';
 import * as A from './audio.js';
 import * as UI from './ui.js';
-import { FACTIONS, getFaction, getPaletteEntry } from './factions.js';
+import { FACTIONS, getFaction } from './factions.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // State
@@ -36,8 +36,8 @@ const vs = {
   storageWarned: false,
   /** @type {any} */
   setup: null,
-  /** @type {{seatIndex:number, name:string, colorHex:string, error:string}|null} */
-  nameDraft: null
+  /** @type {{seatIndex:number, nickname:string, error:string}|null} */
+  nickDraft: null
 };
 
 let intervalId = 0;
@@ -511,19 +511,22 @@ function pauseIfRunning() {
 // Setup wizard
 // ─────────────────────────────────────────────────────────────────────────────
 
-/** @returns {{uid:string, mode:'faction'|'name', factionId:number|null, name:string, colorHex:string}} */
+/**
+ * A fresh setup seat. Every seat is a faction; the nickname is optional.
+ * @param {Set<number>} [taken] Faction ids already spoken for.
+ * @returns {{uid:string, factionId:number|null, nickname:string}}
+ */
 function newSpec(taken) {
   uidSeq += 1;
-  const spec = { uid: `u${uidSeq}`, mode: 'faction', factionId: null, name: '', colorHex: '' };
+  const spec = { uid: `u${uidSeq}`, factionId: null, nickname: '' };
   // Pre-fill with the first faction nobody has claimed, in box order. A table
   // that just wants to start playing taps through the wizard without opening a
   // single picker; anyone who cares which faction they are still taps the seat
-  // and changes it. `taken` is a Set of factionIds already spoken for.
+  // and changes it.
   if (taken instanceof Set) {
     const free = FACTIONS.find((f) => !taken.has(f.id));
     if (free) {
       spec.factionId = free.id;
-      spec.colorHex = free.colorHex;
       taken.add(free.id);
     }
   }
@@ -531,54 +534,29 @@ function newSpec(taken) {
 }
 
 /**
- * The faction ids already claimed by a seat list, so a newly added seat does not
- * duplicate one.
- * @param {any[]} seats
- * @returns {Set<number>}
- */
-function takenFactionIds(seats) {
-  const set = new Set();
-  for (const s of seats || []) {
-    if (s && s.mode === 'faction' && typeof s.factionId === 'number') set.add(s.factionId);
-  }
-  return set;
-}
-
-/**
  * @param {any} spec
  * @returns {import('./engine.js').SeatSpec}
  */
 function toSeatSpec(spec) {
-  return {
-    mode: spec.mode,
-    factionId: spec.mode === 'faction' ? spec.factionId : null,
-    name: spec.mode === 'faction' ? '' : spec.name,
-    colorHex: spec.colorHex
-  };
+  return { factionId: spec.factionId, nickname: spec.nickname || '' };
 }
 
 /**
  * Rebuild setup specs from a finished game's roster, so the same four friends
- * do not re-tap eight tiles (MN16). Faction identity is recovered by name; a
- * seat that was typed keeps its name and color.
+ * do not re-tap eight tiles (MN16). Factions and nicknames both come back.
  * @param {import('./engine.js').Game|null} from
  * @returns {any[]|null}
  */
 function rosterFrom(from) {
   if (!from || !Array.isArray(from.seats) || from.seats.length < E.MIN_SEATS) return null;
-  lastRosterSource = { seats: from.seats.map((s) => ({ name: s.name, colorHex: s.colorHex })) };
+  lastRosterSource = {
+    seats: from.seats.map((s) => ({ factionId: s.factionId, nickname: s.nickname || '' }))
+  };
   return from.seats.map((seat) => {
     const spec = newSpec();
-    const faction = FACTIONS.find((f) => f.name === seat.name && f.colorHex === (seat.colorHex || '').toUpperCase());
-    if (faction) {
-      spec.mode = 'faction';
-      spec.factionId = faction.id;
-      spec.colorHex = faction.colorHex;
-    } else {
-      spec.mode = 'name';
-      spec.name = String(seat.name || '').slice(0, 16);
-      spec.colorHex = (seat.colorHex || '').toUpperCase();
-    }
+    const faction = getFaction(Number(seat.factionId));
+    if (faction) spec.factionId = faction.id;
+    spec.nickname = String(seat.nickname || '').slice(0, E.MAX_NICKNAME);
     return spec;
   });
 }
@@ -595,22 +573,22 @@ function startSetup(seed) {
     step: 1,
     seats,
     order: seats.map((s) => s.uid),
-    // MN1: position 1 is the obvious default and R5.1's rotation is a no-op for
-    // it, so step 3 arrives with a valid choice instead of a dead end.
-    firstUid: seats[0].uid,
+    // Seats taken off the count are stashed here, most-recently-removed last, so
+    // "+" gives back the seat that "−" just took away instead of a blank one.
+    removed: [],
     pickMode: false,
     ladder: seats.map(() => null),
     draft: E.normalizeSettings(defaultSettings),
     editingIndex: -1
   };
-  vs.nameDraft = null;
+  vs.nickDraft = null;
   vs.screen = 'setup';
   UI.setIdleNotice('');
   render();
 }
 
 /**
- * Keep order/ladder/first-player consistent after the seat count changes.
+ * Keep the order and the ladder consistent after the seat count changes.
  * @param {any} setup
  * @returns {void}
  */
@@ -621,12 +599,11 @@ function syncOrder(setup) {
   setup.ladder = setup.ladder.filter((uid) => uid === null || ids.includes(uid));
   while (setup.ladder.length < ids.length) setup.ladder.push(null);
   setup.ladder.length = ids.length;
-  if (!setup.firstUid || !ids.includes(setup.firstUid)) setup.firstUid = setup.order[0] || null;
 }
 
 /**
- * A seat with neither a faction nor a color has one problem, not two: a faction
- * implies its color, so the second sentence is noise (MN14).
+ * Four blank seats are one problem, not four: collapse the per-seat "no faction
+ * chosen" messages into a single sentence (MN14).
  * @param {string[]} errors
  * @param {any[]} seats
  * @returns {string[]}
@@ -640,7 +617,7 @@ function tidySeatErrors(errors, seats) {
     const label = `Seat ${i + 1}`;
     const mine = errors.filter((e) => e.startsWith(`${label} `) || e.startsWith(`${label}'`));
     if (mine.length === 0) continue;
-    if (mine.some((e) => e.includes('no faction chosen') || e.includes('needs a name'))) {
+    if (mine.some((e) => e.includes('no faction chosen'))) {
       unset.push(i + 1);
       continue;
     }
@@ -660,9 +637,11 @@ function tidySeatErrors(errors, seats) {
 }
 
 /**
- * All four steps' validation in one pass; `ui.js` decides what to show.
+ * All three steps' validation in one pass; `ui.js` decides what to show. The
+ * reach readout is deliberately NOT part of this: a low-reach table is a note,
+ * never a blocker (R3.9).
  * @param {any} setup
- * @returns {{step1:string[], step2:string, step3:string, step4:Record<string,string>}}
+ * @returns {{step1:string[], step2:string, step3:Record<string,string>}}
  */
 function setupValidation(setup) {
   const specs = setup.seats.map(toSeatSpec);
@@ -673,86 +652,128 @@ function setupValidation(setup) {
   return {
     step1: seatCheck.ok ? [] : tidySeatErrors(seatCheck.errors, setup.seats),
     step2: placed === setup.seats.length ? '' : 'Place every player in the ladder.',
-    step3: setup.firstUid ? '' : 'Choose who goes first.',
-    step4: E.validateSettings(setup.draft).errors
+    step3: E.validateSettings(setup.draft).errors
   };
 }
 
 /**
- * @param {number} delta
+ * Add or remove one seat.
+ *
+ * Removing needs no confirmation — it is one tap to undo, and a confirm sheet
+ * for "one fewer player" was pure friction. What makes that safe is the stash:
+ * the removed seat is kept whole (faction *and* nickname) and the next "+"
+ * hands it straight back, so a mis-tap costs nothing. Only when the stash is
+ * empty does a genuinely new seat get allocated.
+ *
+ * @param {number} delta `+1` or `-1`.
  * @returns {void}
  */
 function changeSeatCount(delta) {
   const setup = vs.setup;
   if (!setup) return;
-  const next = setup.seats.length + delta;
-  if (next < E.MIN_SEATS || next > E.MAX_SEATS) return;
-  if (delta > 0) {
-    setup.seats.push(newSpec(takenFactionIds(setup.seats)));
-    syncOrder(setup);
-    render();
-    return;
-  }
-  const doomed = setup.seats[setup.seats.length - 1];
-  const view = UI.specDisplay(doomed);
-  const drop = () => {
-    setup.seats.pop();
-    syncOrder(setup);
-    render();
-  };
-  if (view.configured) {
-    pendingConfirm = () => { drop(); };
-    UI.openConfirm({
-      title: `Remove seat ${setup.seats.length}?`,
-      text: `${view.label} is configured. Removing the seat discards that choice.`,
-      confirmLabel: 'Remove seat'
-    }, el('btn-seat-count-dec'));
-    return;
-  }
-  drop();
+  // The rule itself — stash on the way out, pop on the way back in — lives in
+  // the engine, so it is unit-tested; app.js only supplies the uid minting.
+  const result = E.changeSeatRoster({
+    seats: setup.seats,
+    removed: setup.removed,
+    delta,
+    createSeat: (factionId) => {
+      const spec = newSpec();
+      spec.factionId = factionId;
+      return spec;
+    }
+  });
+  if (!result.changed) return;
+  setup.seats = result.seats;
+  setup.removed = result.removed;
+  syncOrder(setup);
+  render();
 }
 
 /**
- * @param {number} index Seat index whose identity is being edited.
+ * Give a seat a faction, swapping with whichever seat already holds it (R3.4).
+ *
+ * Tapping a taken faction is a legitimate thing to want — two players realise
+ * they picked each other's — so it is never denied. The seat being edited takes
+ * the faction; the seat that held it takes whatever the edited seat had, which
+ * may be nothing at all.
+ *
+ * @param {number} index Seat being edited.
+ * @param {number} factionId
+ * @returns {void}
+ */
+function chooseFaction(index, factionId) {
+  const setup = vs.setup;
+  if (!setup) return;
+  const spec = setup.seats[index];
+  const faction = getFaction(factionId);
+  if (!spec || !faction) return;
+  if (spec.factionId === faction.id) {
+    UI.closeSheets();
+    return;
+  }
+
+  const ownerIndex = setup.seats.findIndex((s, i) => i !== index && s.factionId === faction.id);
+  const previous = spec.factionId;
+  spec.factionId = faction.id;
+
+  if (ownerIndex >= 0) {
+    setup.seats[ownerIndex].factionId = previous;
+    const previousFaction = getFaction(previous ?? NaN);
+    UI.showToast(previousFaction
+      ? `Swapped — seat ${index + 1} takes ${faction.name}, seat ${ownerIndex + 1} takes ${previousFaction.name}.`
+      : `Swapped — seat ${index + 1} takes ${faction.name}; seat ${ownerIndex + 1} now needs a faction.`,
+    3500);
+  }
+
+  UI.closeSheets();
+  render();
+}
+
+/**
+ * @param {number} index Seat index whose faction is being chosen.
  * @returns {void}
  */
 function openIdentityEditor(index) {
   const setup = vs.setup;
   if (!setup) return;
   setup.editingIndex = index;
-  const spec = setup.seats[index];
-  if (spec.mode === 'faction') {
-    UI.renderFactionPicker(index, setup);
-    UI.openSheet('faction-picker', document.activeElement);
-    return;
-  }
-  vs.nameDraft = { seatIndex: index, name: spec.name || '', colorHex: spec.colorHex || '', error: '' };
-  UI.renderNameEditor(index, setup, vs.nameDraft);
-  UI.openSheet('name-editor', document.activeElement);
+  UI.renderFactionPicker(index, setup);
+  UI.openSheet('faction-picker', document.activeElement);
 }
 
-/** @returns {void} */
-function saveNameDraft() {
+/**
+ * @param {number} index Seat index whose nickname is being edited.
+ * @returns {void}
+ */
+function openNicknameEditor(index) {
   const setup = vs.setup;
-  const draft = vs.nameDraft;
+  if (!setup) return;
+  setup.editingIndex = index;
+  vs.nickDraft = { seatIndex: index, nickname: setup.seats[index].nickname || '', error: '' };
+  UI.renderNicknameEditor(index, setup, vs.nickDraft);
+  UI.openSheet('nickname-editor', document.activeElement);
+  const input = el('nickname-input');
+  if (input) {
+    try { input.focus({ preventScroll: true }); } catch { /* focus is a nicety */ }
+  }
+}
+
+/**
+ * Save (or clear) the nickname being edited. An empty field is a valid answer:
+ * it means "no nickname", not an error — the faction is always there to fall
+ * back on.
+ * @returns {void}
+ */
+function saveNickname() {
+  const setup = vs.setup;
+  const draft = vs.nickDraft;
   if (!setup || !draft) return;
-  const input = el('name-input');
-  const name = (input ? input.value : draft.name).trim();
-  if (name.length < 1) {
-    draft.error = 'Enter a name of 1–16 characters.';
-    UI.renderNameEditor(draft.seatIndex, setup, draft);
-    return;
-  }
-  if (!getPaletteEntry(draft.colorHex)) {
-    draft.error = 'Choose a color.';
-    UI.renderNameEditor(draft.seatIndex, setup, draft);
-    return;
-  }
+  const input = el('nickname-input');
+  const raw = (input ? input.value : draft.nickname);
   const spec = setup.seats[draft.seatIndex];
-  spec.name = name.slice(0, 16);
-  spec.colorHex = draft.colorHex;
-  spec.factionId = null;
-  vs.nameDraft = null;
+  if (spec) spec.nickname = String(raw).trim().slice(0, E.MAX_NICKNAME);
+  vs.nickDraft = null;
   UI.closeSheets();
   render();
 }
@@ -770,7 +791,7 @@ function goToStep(step) {
     render();
     return;
   }
-  if (step > 4) return;
+  if (step > 3) return;
   if (step === 2 && setup.pickMode) {
     const complete = setup.ladder.every((uid) => uid !== null);
     if (complete) setup.order = setup.ladder.slice();
@@ -783,11 +804,12 @@ function goToStep(step) {
 function startGame() {
   const setup = vs.setup;
   if (!setup) return;
-  const ordered = setup.order
+  // Whoever sits at the top of the order is the first player — there is no
+  // separate rotation step any more.
+  const specs = setup.order
     .map((uid) => setup.seats.find((s) => s.uid === uid))
-    .filter(Boolean);
-  const firstIndex = Math.max(0, setup.order.indexOf(setup.firstUid));
-  const specs = E.rotateToFirst(ordered, firstIndex).map(toSeatSpec);
+    .filter(Boolean)
+    .map(toSeatSpec);
 
   const seatCheck = E.validateSeatSpecs(specs);
   if (!seatCheck.ok) {
@@ -1013,32 +1035,8 @@ function wireEvents() {
     const row = closestFrom(ev, '.seat-row');
     if (!row) return;
     const index = Number(row.getAttribute('data-seat-index'));
-    const seg = closestFrom(ev, '.seg-btn');
-    if (seg) {
-      const mode = seg.getAttribute('data-mode') === 'name' ? 'name' : 'faction';
-      const spec = setup.seats[index];
-      if (spec.mode !== mode) {
-        const releasing = UI.specDisplay(spec);
-        // R13.10 releases the identity immediately; MN2 asks that it not happen
-        // invisibly, and that switching straight back restores what was there.
-        const stash = spec.mode === 'faction'
-          ? { mode: 'faction', factionId: spec.factionId, name: '', colorHex: spec.colorHex }
-          : { mode: 'name', factionId: null, name: spec.name, colorHex: spec.colorHex };
-        const free = (hex) => !setup.seats.some((s, i) => i !== index
-          && (s.colorHex || '').toUpperCase() === (hex || '').toUpperCase());
-        const restore = spec.stash && spec.stash.mode === mode && free(spec.stash.colorHex)
-          ? spec.stash
-          : null;
-        spec.mode = mode;
-        spec.factionId = restore ? restore.factionId : null;
-        spec.name = restore ? restore.name : '';
-        spec.colorHex = restore ? restore.colorHex : '';
-        spec.stash = releasing.configured ? stash : null;
-        if (!restore && releasing.configured) {
-          UI.showToast(`${releasing.label} released for other seats.`, 2500);
-        }
-      }
-      render();
+    if (closestFrom(ev, '.seat-row__nick-btn')) {
+      openNicknameEditor(index);
       return;
     }
     if (closestFrom(ev, '.seat-row__identity-btn')) openIdentityEditor(index);
@@ -1049,53 +1047,30 @@ function wireEvents() {
     const setup = vs.setup;
     const tile = closestFrom(ev, '.faction-tile');
     if (!setup || !tile) return;
-    if (tile.dataset.taken === 'true') {
-      UI.showToast('That faction is already taken.', 2000);
-      return;
-    }
-    const faction = getFaction(Number(tile.getAttribute('data-faction-id')));
-    if (!faction) return;
-    const spec = setup.seats[setup.editingIndex];
-    if (!spec) return;
-    spec.mode = 'faction';
-    spec.factionId = faction.id;
-    spec.name = '';
-    spec.colorHex = faction.colorHex;
-    UI.closeSheets();
-    render();
+    // A taken tile is not a dead tile: tapping it swaps the two seats (R3.4).
+    chooseFaction(setup.editingIndex, Number(tile.getAttribute('data-faction-id')));
   });
   on('btn-faction-picker-close', () => UI.closeSheets());
 
-  // ── SETUP: name editor ──
-  onEvent('color-grid', 'click', (ev) => {
-    const setup = vs.setup;
-    const draft = vs.nameDraft;
-    const swatch = closestFrom(ev, '.color-swatch');
-    if (!setup || !draft || !swatch) return;
-    if (swatch.dataset.taken === 'true') {
-      UI.showToast('That color is already taken.', 2000);
-      return;
-    }
-    draft.colorHex = swatch.getAttribute('data-color-hex') || '';
-    draft.error = '';
-    const input = el('name-input');
-    if (input) draft.name = input.value;
-    UI.renderNameEditor(draft.seatIndex, setup, draft);
+  // ── SETUP: nickname editor ──
+  on('btn-nickname-save', () => saveNickname());
+  on('btn-nickname-clear', () => {
+    const input = el('nickname-input');
+    if (input) input.value = '';
+    if (vs.nickDraft) vs.nickDraft.nickname = '';
+    saveNickname();
   });
-  on('btn-name-save', () => saveNameDraft());
-  on('btn-name-cancel', () => {
-    vs.nameDraft = null;
+  on('btn-nickname-cancel', () => {
+    vs.nickDraft = null;
     UI.closeSheets();
   });
-  onEvent('name-input', 'input', (ev) => {
-    // Keep the draft in step with the field, so a re-render (a color tap, a
-    // validation message) can never wipe what was typed.
-    if (vs.nameDraft) vs.nameDraft.name = ev.target.value;
+  onEvent('nickname-input', 'input', (ev) => {
+    if (vs.nickDraft) vs.nickDraft.nickname = ev.target.value;
   });
-  onEvent('name-input', 'keydown', (ev) => {
+  onEvent('nickname-input', 'keydown', (ev) => {
     if (ev.key === 'Enter') {
       ev.preventDefault();
-      saveNameDraft();
+      saveNickname();
     }
   });
 
@@ -1162,25 +1137,7 @@ function wireEvents() {
     render();
   });
 
-  // ── SETUP: step 3 ──
-  onEvent('first-player-list', 'click', (ev) => {
-    const setup = vs.setup;
-    const row = closestFrom(ev, '.first-player-row');
-    if (!setup || !row) return;
-    setup.firstUid = row.getAttribute('data-seat-id');
-    render();
-  });
-  on('btn-random-first', () => {
-    const setup = vs.setup;
-    if (!setup || setup.order.length === 0) return;
-    const picked = E.shuffle(setup.order, rng)[0];
-    setup.firstUid = picked;
-    const spec = setup.seats.find((s) => s.uid === picked);
-    if (spec) UI.showToast(`${UI.specDisplay(spec).label} goes first.`, 2500);
-    render();
-  });
-
-  // ── SETUP: step 4 ──
+  // ── SETUP: step 3 · timer & alerts ──
   onEvent('allotment-input', 'input', (ev) => {
     patchSettings({ allotmentMinutes: numberFrom(ev.target, 3) });
   });
@@ -1394,14 +1351,14 @@ function wireEvents() {
   on('btn-storage-dismiss', () => UI.setStorageBanner(false));
   on('scrim', () => {
     pendingConfirm = null;
-    vs.nameDraft = null;
+    vs.nickDraft = null;
     UI.closeSheets();
   });
   document.addEventListener('keydown', (ev) => {
     if (ev.key !== 'Escape') return;
     if (!UI.isSheetOpen()) return;
     pendingConfirm = null;
-    vs.nameDraft = null;
+    vs.nickDraft = null;
     UI.closeSheets();
   });
 

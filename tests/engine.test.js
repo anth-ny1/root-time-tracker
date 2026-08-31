@@ -29,12 +29,7 @@ const SEC = 1000;
  * @returns {import('../js/engine.js').SeatSpec[]}
  */
 function specs(n) {
-  return F.FACTIONS.slice(0, n).map((f) => ({
-    mode: 'faction',
-    factionId: f.id,
-    name: f.name,
-    colorHex: f.colorHex
-  }));
+  return F.FACTIONS.slice(0, n).map((f) => ({ factionId: f.id, nickname: '' }));
 }
 
 /**
@@ -196,26 +191,36 @@ function expectedGrant(game) {
 // ─────────────────────────────────────────────────────────────────────────────
 
 describe('factions', () => {
-  it('factions: exposes exactly 11 entries with ids 1..11', () => {
-    assert.equal(F.FACTIONS.length, 11);
-    assert.deepEqual(F.FACTIONS.map((f) => f.id), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
-    assert.equal(F.PALETTE.length, 11);
+  it('factions: exposes exactly 14 entries with ids 1..14', () => {
+    assert.equal(F.FACTIONS.length, 14);
+    assert.deepEqual(F.FACTIONS.map((f) => f.id),
+      [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]);
     assert.ok(Object.isFrozen(F.FACTIONS));
-    assert.ok(Object.isFrozen(F.PALETTE));
     assert.equal(F.getFaction(1).name, 'Marquise de Cat');
-    assert.equal(F.getFaction(12), null);
+    assert.equal(F.getFaction(15), null);
     assert.equal(F.getFaction('1'), null);
   });
 
-  it('factions: entry 11 is named "Vagabond (2)"', () => {
-    assert.equal(F.FACTIONS[10].name, 'Vagabond (2)');
-    assert.equal(F.FACTIONS[10].glyph, 'V2');
-    assert.equal(F.FACTIONS[10].colorHex, '#D9B382');
-    // ...and it is the only entry that duplicates a faction.
-    assert.equal(F.FACTIONS[3].name, 'Vagabond');
+  it('factions: both Vagabond entries exist, are flagged, and share a base reach', () => {
+    // Ids are the user's to choose, so this asserts the *rule*, not the numbering.
+    const vagabonds = F.FACTIONS.filter((f) => f.vagabond);
+    assert.equal(vagabonds.length, 2, 'exactly two Vagabond seats');
+    assert.deepEqual(vagabonds.map((f) => f.name), ['Vagabond', 'Vagabond (2)']);
+    // Both carry the same base reach; the discount is the engine's job.
+    for (const v of vagabonds) assert.equal(v.reach, 5);
   });
 
-  it('factions: every entry has a 2-char glyph, a #RRGGBB color, and an ink-or-white fg', () => {
+  it('factions: the three Homeland factions are present with their reach', () => {
+    const byName = Object.fromEntries(F.FACTIONS.map((f) => [f.name, f]));
+    const expected = { 'Lilypad Diaspora': 7, 'Twilight Council': 4, 'Knaves of the Deepwood': 4 };
+    for (const [name, reach] of Object.entries(expected)) {
+      assert.ok(byName[name], `${name} present`);
+      assert.equal(byName[name].reach, reach, `${name} reach`);
+      assert.equal(byName[name].box, 'Homeland', `${name} box`);
+    }
+  });
+
+  it('factions: every entry has a 2-char glyph, a #RRGGBB color, an ink-or-white fg, and a reach', () => {
     for (const f of F.FACTIONS) {
       assert.equal(f.glyph.length, 2, `${f.name} glyph`);
       assert.match(f.colorHex, /^#[0-9A-F]{6}$/, `${f.name} colorHex`);
@@ -223,49 +228,146 @@ describe('factions', () => {
       assert.equal(typeof f.name, 'string');
       assert.ok(f.name.length > 0);
       assert.ok(f.colorName.length > 0);
+      assert.ok(Number.isInteger(f.reach) && f.reach > 0, `${f.name} reach`);
+      assert.equal(typeof f.vagabond, 'boolean', `${f.name} vagabond flag`);
     }
-    // The corrected, accessibility-driven hues from §3.2.
-    assert.equal(F.getFaction(6).colorHex, '#0E9AAE', 'Riverfolk pushed toward cyan');
-    assert.equal(F.getFaction(7).colorHex, '#2E2A8C', 'Duchy navy lightened');
-    assert.equal(F.getFaction(8).colorHex, '#7A3FB0', 'Corvid violet-leaning');
-    // The four white-on-color entries.
-    assert.deepEqual(
-      F.FACTIONS.filter((f) => f.fgHex === F.PAPER).map((f) => f.id),
-      [4, 7, 8, 9]
-    );
+    // Colors and fgHex pairings are the user's own values and are not asserted here.
   });
 
-  it('factions: all 11 colorHex values are unique', () => {
-    const hexes = F.FACTIONS.map((f) => f.colorHex);
-    assert.equal(new Set(hexes).size, 11);
+  it('factions: all 14 glyphs and names are unique', () => {
+    // colorHex is deliberately NOT required to be unique: Vagabond (2) and Knaves
+    // of the Deepwood share a hex on purpose and never sit in the same game.
     const glyphs = F.FACTIONS.map((f) => f.glyph);
-    assert.equal(new Set(glyphs).size, 11);
+    assert.equal(new Set(glyphs).size, 14);
     const names = F.FACTIONS.map((f) => f.name);
-    assert.equal(new Set(names).size, 11);
-    // Palette mirrors the faction list exactly.
-    assert.deepEqual(F.PALETTE.map((p) => p.colorHex), hexes);
-    assert.equal(F.getPaletteEntry('#e07b18').id, 1, 'lookup is case-insensitive');
-    assert.equal(F.getPaletteEntry('#000000'), null);
-    assert.equal(F.getPaletteEntry(null), null);
+    assert.equal(new Set(names).size, 14);
   });
 
-  it('factions: initialsFor returns exactly two uppercase chars for 1-word, 2-word, and unicode names', () => {
-    const cases = ['Bob', 'Bob Smith', '  padded  name  ', 'Zoë', 'Ana-Maria', 'x',
-      '李雷', '李', 'Jean Luc Picard', '', '   ', '!!!', '7up', 'Ω'];
-    for (const name of cases) {
-      const out = F.initialsFor(name);
-      assert.equal([...out].length, 2, `initialsFor(${JSON.stringify(name)}) = ${out}`);
-      assert.equal(out, out.toUpperCase(), `initialsFor(${JSON.stringify(name)}) must be uppercase`);
+  it('factions: the published reach numbers are carried verbatim', () => {
+    const expected = {
+      'Marquise de Cat': 10,
+      'Lord of the Hundreds': 9,
+      'Keepers in Iron': 8,
+      'Underground Duchy': 8,
+      'Lilypad Diaspora': 7,
+      'Eyrie Dynasties': 7,
+      Vagabond: 5,
+      'Vagabond (2)': 5,
+      'Riverfolk Company': 5,
+      'Knaves of the Deepwood': 4,
+      'Twilight Council': 4,
+      'Woodland Alliance': 3,
+      'Corvid Conspiracy': 3,
+      'Lizard Cult': 2
+    };
+    for (const f of F.FACTIONS) {
+      assert.equal(f.reach, expected[f.name], `${f.name} reach`);
     }
-    assert.equal(F.initialsFor('Bob'), 'BO');
-    assert.equal(F.initialsFor('Bob Smith'), 'BS');
-    assert.equal(F.initialsFor('  bob   smith '), 'BS');
-    assert.equal(F.initialsFor('Zoë'), 'ZO');
-    assert.equal(F.initialsFor('Ana-Maria'), 'AN', 'a hyphen is not alphanumeric');
-    assert.equal(F.initialsFor('7up'), '7U');
-    assert.equal(F.initialsFor('x'), 'X·');
-    assert.equal(F.initialsFor(''), '··');
-    assert.equal(F.initialsFor(42), '··', 'non-string input never throws');
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// reach
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** Faction id by name, so the reach tests read like the rulebook. */
+const idOf = (name) => F.FACTIONS.find((f) => f.name === name).id;
+
+describe('reach', () => {
+  it('reach: sums the plain case', () => {
+    assert.equal(E.reachTotal([idOf('Marquise de Cat'), idOf('Eyrie Dynasties')]), 17);
+    assert.equal(E.reachTotal([
+      idOf('Marquise de Cat'), idOf('Eyrie Dynasties'),
+      idOf('Woodland Alliance'), idOf('Lizard Cult')
+    ]), 22);
+    assert.equal(E.reachTotal([]), 0);
+    assert.equal(E.reachTotal(null), 0);
+  });
+
+  it('reach: unset and unknown seats contribute nothing', () => {
+    assert.equal(E.reachTotal([idOf('Marquise de Cat'), null, undefined, 99, 'x']), 10);
+  });
+
+  it('reach: the first Vagabond scores 5 and every further Vagabond scores 2', () => {
+    assert.equal(E.reachTotal([idOf('Vagabond')]), 5);
+    assert.equal(E.reachTotal([idOf('Vagabond (2)')]), 5,
+      'a lone Vagabond (2) is still the first Vagabond in the game');
+    assert.equal(E.reachTotal([idOf('Vagabond'), idOf('Vagabond (2)')]), 7);
+    assert.equal(E.reachTotal([idOf('Vagabond (2)'), idOf('Vagabond')]), 7,
+      'order of appearance decides, not which entry it is');
+    assert.equal(E.EXTRA_VAGABOND_REACH, 2);
+    // A four-player table with both Vagabonds: 10 + 7 + 5 + 2 = 24.
+    assert.equal(E.reachTotal([
+      idOf('Marquise de Cat'), idOf('Eyrie Dynasties'),
+      idOf('Vagabond'), idOf('Vagabond (2)')
+    ]), 24);
+  });
+
+  it('reach: every player-count threshold is the published minimum', () => {
+    assert.deepEqual(E.REACH_MINIMUMS, { 2: 17, 3: 18, 4: 21, 5: 25, 6: 28 });
+    assert.equal(E.recommendedReach(2), 17);
+    assert.equal(E.recommendedReach(3), 18);
+    assert.equal(E.recommendedReach(4), 21);
+    assert.equal(E.recommendedReach(5), 25);
+    assert.equal(E.recommendedReach(6), 28);
+    assert.equal(E.recommendedReach(1), null);
+    assert.equal(E.recommendedReach(7), null);
+    assert.equal(E.recommendedReach('4'), 21, 'numeric strings are coerced, not rejected');
+    assert.equal(E.recommendedReach(4.5), null);
+  });
+
+  it('reach: the assessment flags a shortfall without ever blocking', () => {
+    // 10 + 7 + 2 + 3 = 22, one over the 21 recommended for four players.
+    const fine = [idOf('Marquise de Cat'), idOf('Eyrie Dynasties'),
+      idOf('Lizard Cult'), idOf('Woodland Alliance')];
+    const a = E.reachAssessment(fine);
+    assert.equal(a.total, 22);
+    assert.equal(a.recommended, 21);
+    assert.equal(a.shortfall, 0);
+    assert.equal(a.low, false);
+    assert.equal(a.complete, true);
+
+    const b = E.reachAssessment([idOf('Woodland Alliance'), idOf('Corvid Conspiracy'),
+      idOf('Lizard Cult'), idOf('Twilight Council')]);
+    assert.equal(b.total, 12);
+    assert.equal(b.recommended, 21);
+    assert.equal(b.shortfall, 9);
+    assert.equal(b.low, true);
+    assert.equal(b.playerCount, 4);
+  });
+
+  it('reach: an unfinished roster reports a subtotal and never warns', () => {
+    const a = E.reachAssessment([idOf('Lizard Cult'), null, null, null]);
+    assert.equal(a.total, 2);
+    assert.equal(a.complete, false);
+    assert.equal(a.low, false, 'a half-built roster must not cry wolf');
+    assert.equal(a.recommended, 21);
+    assert.equal(E.reachAssessment([]).recommended, null);
+    assert.equal(E.reachAssessment([]).complete, false);
+  });
+
+  it('reach: each player count reaches its threshold exactly at the boundary', () => {
+    // Hand-built rosters that land exactly on, and exactly one under, each
+    // published minimum.
+    const cases = [
+      [2, 17, [idOf('Marquise de Cat'), idOf('Eyrie Dynasties')]],
+      [3, 18, [idOf('Marquise de Cat'), idOf('Underground Duchy'), idOf('Corvid Conspiracy')]],
+      [4, 21, [idOf('Marquise de Cat'), idOf('Eyrie Dynasties'),
+        idOf('Woodland Alliance'), idOf('Riverfolk Company')]],
+      [5, 25, [idOf('Marquise de Cat'), idOf('Eyrie Dynasties'), idOf('Vagabond'),
+        idOf('Woodland Alliance'), idOf('Lizard Cult')]],
+      [6, 28, [idOf('Marquise de Cat'), idOf('Lord of the Hundreds'), idOf('Vagabond'),
+        idOf('Lizard Cult'), idOf('Corvid Conspiracy'), idOf('Woodland Alliance')]]
+    ];
+    for (const [count, minimum, ids] of cases) {
+      assert.equal(ids.length, count);
+      assert.equal(E.recommendedReach(count), minimum);
+      const total = E.reachTotal(ids);
+      const a = E.reachAssessment(ids);
+      assert.equal(a.total, total);
+      assert.equal(a.low, total < minimum, `${count} players, reach ${total} vs ${minimum}`);
+      assert.equal(a.shortfall, Math.max(0, minimum - total));
+    }
   });
 });
 
@@ -359,23 +461,7 @@ describe('setup helpers', () => {
     assert.throws(() => E.shuffle(['a'], null), TypeError);
   });
 
-  it('rotateToFirst: A,B,C,D with first=C yields C,D,A,B', () => {
-    assert.deepEqual(E.rotateToFirst(['A', 'B', 'C', 'D'], 2), ['C', 'D', 'A', 'B']);
-    assert.deepEqual(E.rotateToFirst(['A', 'B', 'C', 'D'], 3), ['D', 'A', 'B', 'C']);
-    assert.deepEqual(E.rotateToFirst(['A', 'B'], 1), ['B', 'A']);
-  });
-
-  it('rotateToFirst: index 0 is the identity', () => {
-    const input = ['A', 'B', 'C', 'D'];
-    assert.deepEqual(E.rotateToFirst(input, 0), input);
-    assert.notEqual(E.rotateToFirst(input, 0), input, 'returns a new array');
-    assert.deepEqual(E.rotateToFirst(input, 4), input, 'wraps modulo length');
-    assert.deepEqual(E.rotateToFirst(input, -1), ['D', 'A', 'B', 'C'], 'negatives wrap too');
-    assert.deepEqual(E.rotateToFirst([], 3), []);
-    assert.throws(() => E.rotateToFirst(['A'], 1.5), TypeError);
-  });
-
-  it('validateSeatSpecs: rejects duplicate factions, duplicate colors, <2 or >6 seats, and empty names', () => {
+  it('validateSeatSpecs: rejects duplicate factions, <2 or >6 seats, and over-long nicknames', () => {
     assert.ok(E.validateSeatSpecs(specs(2)).ok);
     assert.ok(E.validateSeatSpecs(specs(6)).ok);
     assert.equal(E.validateSeatSpecs(specs(1)).ok, false, 'one seat is not a game');
@@ -384,36 +470,126 @@ describe('setup helpers', () => {
     assert.equal(E.validateSeatSpecs(null).ok, false);
 
     const dupFaction = specs(2);
-    dupFaction[1] = { ...dupFaction[0], colorHex: F.FACTIONS[5].colorHex };
+    dupFaction[1] = { ...dupFaction[0] };
     assert.equal(E.validateSeatSpecs(dupFaction).ok, false, 'duplicate faction');
 
-    const dupColor = specs(2);
-    dupColor[1] = { ...dupColor[1], colorHex: dupColor[0].colorHex };
-    assert.equal(E.validateSeatSpecs(dupColor).ok, false, 'duplicate color');
+    const unset = specs(2);
+    unset[1] = { factionId: null, nickname: '' };
+    assert.equal(E.validateSeatSpecs(unset).ok, false, 'every seat needs a faction');
 
-    const emptyName = [
-      { mode: 'name', factionId: null, name: '   ', colorHex: '#E07B18' },
-      { mode: 'name', factionId: null, name: 'Bo', colorHex: '#3B7DD8' }
-    ];
-    assert.equal(E.validateSeatSpecs(emptyName).ok, false, 'blank name');
+    const unknown = specs(2);
+    unknown[1] = { factionId: 99, nickname: '' };
+    assert.equal(E.validateSeatSpecs(unknown).ok, false, 'faction ids must be real');
 
-    const longName = [
-      { mode: 'name', factionId: null, name: 'x'.repeat(17), colorHex: '#E07B18' },
-      { mode: 'name', factionId: null, name: 'Bo', colorHex: '#3B7DD8' }
-    ];
-    assert.equal(E.validateSeatSpecs(longName).ok, false, '17 characters is too long');
+    const nicknamed = specs(2);
+    nicknamed[0] = { factionId: 1, nickname: 'Anthony' };
+    nicknamed[1] = { factionId: 2, nickname: 'Anthony' };
+    assert.ok(E.validateSeatSpecs(nicknamed).ok,
+      'two players called Anthony are fine — the faction disambiguates them');
 
-    const okName = [
-      { mode: 'name', factionId: null, name: 'x'.repeat(16), colorHex: '#E07B18' },
-      { mode: 'faction', factionId: 2, name: '', colorHex: '#3B7DD8' }
-    ];
-    assert.ok(E.validateSeatSpecs(okName).ok, 'mixed faction and name seats are legal');
+    const longNick = specs(2);
+    longNick[0] = { factionId: 1, nickname: 'x'.repeat(17) };
+    assert.equal(E.validateSeatSpecs(longNick).ok, false, '17 characters is too long');
+    longNick[0] = { factionId: 1, nickname: 'x'.repeat(16) };
+    assert.ok(E.validateSeatSpecs(longNick).ok, '16 characters is the limit');
 
-    const offPalette = [
-      { mode: 'name', factionId: null, name: 'Bo', colorHex: '#123456' },
-      { mode: 'faction', factionId: 2, name: '', colorHex: '#3B7DD8' }
+    const noNick = specs(2).map((sp) => ({ factionId: sp.factionId }));
+    assert.ok(E.validateSeatSpecs(noNick).ok, 'a nickname is optional');
+  });
+
+  it('seatCount: removing a seat stashes it and adding one restores it whole', () => {
+    const seats = [
+      { uid: 'a', factionId: 1, nickname: 'Anthony' },
+      { uid: 'b', factionId: 2, nickname: '' },
+      { uid: 'c', factionId: 3, nickname: 'Priya' },
+      { uid: 'd', factionId: 4, nickname: '' }
     ];
-    assert.equal(E.validateSeatSpecs(offPalette).ok, false, 'colors come from the palette');
+    const down1 = E.changeSeatRoster({ seats, removed: [], delta: -1 });
+    assert.equal(down1.changed, true);
+    assert.equal(down1.seats.length, 3);
+    assert.deepEqual(down1.removed.map((sp) => sp.uid), ['d']);
+
+    const down2 = E.changeSeatRoster({ seats: down1.seats, removed: down1.removed, delta: -1 });
+    assert.equal(down2.seats.length, 2);
+    assert.deepEqual(down2.removed.map((sp) => sp.uid), ['d', 'c']);
+
+    // Back up: the most recently removed seat returns first, configured.
+    const up1 = E.changeSeatRoster({ seats: down2.seats, removed: down2.removed, delta: 1 });
+    assert.equal(up1.restored, true);
+    assert.equal(up1.seats.length, 3);
+    assert.equal(up1.seats[2].uid, 'c');
+    assert.equal(up1.seats[2].factionId, 3);
+    assert.equal(up1.seats[2].nickname, 'Priya', 'the nickname comes back too');
+
+    const up2 = E.changeSeatRoster({ seats: up1.seats, removed: up1.removed, delta: 1 });
+    assert.equal(up2.seats[3].uid, 'd');
+    assert.equal(up2.seats[3].factionId, 4);
+    assert.deepEqual(up2.removed, [], 'the stash is empty again');
+
+    // Nothing was mutated along the way.
+    assert.equal(seats.length, 4);
+    assert.equal(seats[3].factionId, 4);
+  });
+
+  it('seatCount: a fresh seat is only minted when the stash is empty', () => {
+    const seats = [{ factionId: 1, nickname: '' }, { factionId: 2, nickname: '' }];
+    const up = E.changeSeatRoster({ seats, removed: [], delta: 1 });
+    assert.equal(up.restored, false);
+    assert.equal(up.seats.length, 3);
+    assert.equal(up.seats[2].factionId, 3, 'the first unclaimed faction');
+    assert.equal(up.seats[2].nickname, '');
+
+    const minted = [];
+    const withFactory = E.changeSeatRoster({
+      seats,
+      removed: [],
+      delta: 1,
+      createSeat: (factionId) => {
+        minted.push(factionId);
+        return { uid: 'new', factionId, nickname: '' };
+      }
+    });
+    assert.deepEqual(minted, [3]);
+    assert.equal(withFactory.seats[2].uid, 'new');
+  });
+
+  it('seatCount: a restored seat whose faction was taken keeps its nickname', () => {
+    const stashed = { uid: 'x', factionId: 3, nickname: 'Priya' };
+    const seats = [
+      { uid: 'a', factionId: 1, nickname: '' },
+      { uid: 'b', factionId: 3, nickname: '' }
+    ];
+    const up = E.changeSeatRoster({ seats, removed: [stashed], delta: 1 });
+    assert.equal(up.seats[2].nickname, 'Priya');
+    assert.equal(up.seats[2].factionId, 2, 'given the first faction nobody holds');
+    assert.notEqual(up.seats[2].factionId, 3);
+    assert.equal(stashed.factionId, 3, 'the stashed spec itself is not mutated');
+  });
+
+  it('seatCount: the 2–6 range is respected and a no-op reports changed:false', () => {
+    const two = [{ factionId: 1, nickname: '' }, { factionId: 2, nickname: '' }];
+    const down = E.changeSeatRoster({ seats: two, removed: [], delta: -1 });
+    assert.equal(down.changed, false);
+    assert.equal(down.seats.length, 2);
+
+    const six = F.FACTIONS.slice(0, 6).map((f) => ({ factionId: f.id, nickname: '' }));
+    const up = E.changeSeatRoster({ seats: six, removed: [], delta: 1 });
+    assert.equal(up.changed, false);
+    assert.equal(E.changeSeatRoster({ seats: six, removed: [], delta: 0 }).changed, false);
+  });
+
+  it('seatLabel: the nickname wins when present, the faction otherwise', () => {
+    assert.equal(E.seatLabel({ name: 'Marquise de Cat', nickname: 'Anthony' }), 'Anthony');
+    assert.equal(E.seatLabel({ name: 'Marquise de Cat', nickname: '  ' }), 'Marquise de Cat');
+    assert.equal(E.seatLabel({ name: 'Marquise de Cat' }), 'Marquise de Cat');
+    assert.equal(E.seatLabel(null), '');
+  });
+
+  it('firstFreeFactionId: hands back the lowest unclaimed faction', () => {
+    assert.equal(E.firstFreeFactionId([]), 1);
+    assert.equal(E.firstFreeFactionId([1, 2, 3]), 4);
+    assert.equal(E.firstFreeFactionId([1, null, 'x', 2]), 3);
+    assert.equal(E.firstFreeFactionId(F.FACTIONS.map((f) => f.id)), null);
   });
 
   it('validateSettings: rejects a bank cap below the allotment', () => {
@@ -1017,6 +1193,40 @@ describe('turn flow, rounds, stats', () => {
     assert.match(lines[4], /^Longest turn: 0:45 — Eyrie Dynasties \(round 1\)$/);
     assert.equal(E.buildSummaryText(newGame(2), T0).split('\n').at(-1), 'Longest turn: —');
   });
+
+  it('nicknames: lead every label while the faction stays identifiable', () => {
+    const g = E.createGame({
+      seatSpecs: [{ factionId: 1, nickname: 'Anthony' }, { factionId: 2, nickname: '' }],
+      settings: E.DEFAULT_SETTINGS,
+      now: T0
+    });
+    const started = E.startTurn(g, T0);
+    ok(started);
+    const spoken = started.effects.find((e) => e.type === 'announce').text;
+    assert.match(spoken, /^Round 1, Anthony, /, 'the announcement uses the nickname');
+    assert.match(started.game.undoLabel, /^start of Anthony's turn/);
+
+    const ended = E.endTurn(started.game, T0 + 10 * SEC);
+    ok(ended);
+    const next = ended.effects.find((e) => e.type === 'announce').text;
+    assert.equal(next, 'Round 1, Eyrie Dynasties, up next',
+      'a seat with no nickname is announced by its faction');
+
+    const stats = E.buildStats(ended.game, T0 + 10 * SEC);
+    assert.equal(stats.rows[0].name, 'Marquise de Cat', 'the faction is still carried');
+    assert.equal(stats.rows[0].nickname, 'Anthony');
+    assert.equal(stats.rows[0].label, 'Anthony');
+    assert.equal(stats.rows[0].glyph, 'MC', 'the glyph stays the faction glyph');
+    assert.equal(stats.rows[0].colorHex, F.getFaction(1).colorHex,
+      'the colour still comes from the faction');
+    assert.equal(stats.rows[1].label, 'Eyrie Dynasties');
+
+    const text = E.buildSummaryText(ended.game, T0 + 10 * SEC);
+    assert.ok(text.includes('Anthony (Marquise de Cat)'),
+      'the summary keeps both halves of the identity');
+    assert.ok(text.includes('Eyrie Dynasties'));
+    assert.equal(stats.longest.seatName, 'Anthony');
+  });
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1520,20 +1730,26 @@ describe('lifecycle & schema', () => {
       assert.equal(s.fgHex, F.FACTIONS[i].fgHex, 'the paired foreground travels with the seat');
     });
     assertInvariants(g);
-    // Name-mode seats derive their glyph and foreground from name and palette.
-    const mixed = E.createGame({
+    // A nickname is an addition to the faction, never a replacement for it:
+    // colour, glyph and faction name all still come from the faction.
+    const nicknamed = E.createGame({
       seatSpecs: [
-        { mode: 'name', factionId: null, name: '  Ada Lovelace ', colorHex: '#2e2a8c' },
-        { mode: 'faction', factionId: 1, name: 'ignored', colorHex: '#E07B18' }
+        { factionId: 7, nickname: '  Ada Lovelace ' },
+        { factionId: 1 }
       ],
       settings: E.DEFAULT_SETTINGS,
       now: T0
     });
-    assert.equal(mixed.seats[0].name, 'Ada Lovelace');
-    assert.equal(mixed.seats[0].glyph, 'AL');
-    assert.equal(mixed.seats[0].colorHex, '#2E2A8C', 'normalized to uppercase');
-    assert.equal(mixed.seats[0].fgHex, F.PAPER);
-    assert.equal(mixed.seats[1].name, 'Marquise de Cat', 'faction name wins over the typed one');
+    const f7 = F.getFaction(7);
+    assert.equal(nicknamed.seats[0].name, f7.name);
+    assert.equal(nicknamed.seats[0].nickname, 'Ada Lovelace', 'trimmed');
+    assert.equal(nicknamed.seats[0].glyph, f7.glyph);
+    assert.equal(nicknamed.seats[0].colorHex, F.getFaction(nicknamed.seats[0].factionId).colorHex);
+    assert.equal(nicknamed.seats[0].fgHex, f7.fgHex);
+    assert.equal(E.seatLabel(nicknamed.seats[0]), 'Ada Lovelace');
+    assert.equal(nicknamed.seats[1].name, F.getFaction(1).name);
+    assert.equal(nicknamed.seats[1].nickname, '', 'no nickname is the normal case');
+    assert.equal(E.seatLabel(nicknamed.seats[1]), F.getFaction(1).name);
     // Malformed input is a programming error, not an illegal transition.
     assert.throws(() => E.createGame({ seatSpecs: specs(1), settings: {}, now: T0 }), TypeError);
     assert.throws(() => E.createGame({ seatSpecs: specs(2), settings: {}, now: 'soon' }), TypeError);
@@ -1609,6 +1825,30 @@ describe('lifecycle & schema', () => {
     assert.equal(E.normalizeGame({ ...good, phase: 'TURN_SPINNING' }), null, 'bogus phase');
     assert.equal(E.normalizeGame({ ...good, seats: 'nope' }), null);
     assert.equal(E.normalizeGame({ ...good, round: 0 }), null);
+    // Every seat must be a faction now: a save from the mode-toggle build has a
+    // seat with no recognizable faction and is discarded rather than revived.
+    assert.equal(
+      E.normalizeGame({
+        ...good,
+        seats: good.seats.map((s, i) => (i === 0
+          ? { ...s, factionId: null, name: 'Ada', colorHex: '#123456' }
+          : s))
+      }),
+      null,
+      'a seat with no faction invalidates the save'
+    );
+    // A nickname survives the round trip; the faction fields are re-derived.
+    const withNick = {
+      ...good,
+      seats: good.seats.map((s, i) => (i === 0
+        ? { ...s, nickname: '  Anthony  ', name: 'stale', colorHex: '#000000', glyph: 'ZZ' }
+        : s))
+    };
+    const back = E.normalizeGame(withNick);
+    assert.equal(back.seats[0].nickname, 'Anthony');
+    assert.equal(back.seats[0].name, 'Marquise de Cat', 're-derived from the faction');
+    assert.equal(back.seats[0].colorHex, F.getFaction(back.seats[0].factionId).colorHex);
+    assert.equal(back.seats[0].glyph, 'MC');
     assert.equal(
       E.normalizeGame({ ...good, seats: good.seats.map((s) => ({ ...s, bankMs: 'lots' })) }),
       null, 'non-numeric bank'

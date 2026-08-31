@@ -15,16 +15,16 @@
 import {
   formatRemaining, formatElapsed, formatMinutes, formatBadge, compositionLine,
   currentSeat, nextSeat, remainingMs, seatBankMs, canUndo, buildStats,
-  allotmentMs, bankCapMs, grantStepMs, warnMs
+  allotmentMs, bankCapMs, grantStepMs, warnMs, seatLabel, reachAssessment
 } from './engine.js';
-import { FACTIONS, PALETTE, getFaction, getPaletteEntry, initialsFor } from './factions.js';
+import { FACTIONS, getFaction } from './factions.js';
 
 /** Neutral fallback paint for a seat with no color chosen yet. */
 const DEFAULT_COLOR = '#5A5A63';
 const DEFAULT_FG = '#FFFFFF';
 
 /** Every sheet/overlay that participates in the shared scrim. */
-const SHEET_IDS = ['menu-sheet', 'settings-sheet', 'confirm-sheet', 'faction-picker', 'name-editor'];
+const SHEET_IDS = ['menu-sheet', 'settings-sheet', 'confirm-sheet', 'faction-picker', 'nickname-editor'];
 
 /** @type {Map<string, HTMLElement|null>} */
 const cache = new Map();
@@ -133,8 +133,8 @@ function empty(node) {
 export function initUi() {
   cache.clear();
   badgeNodes = new Map();
-  for (const id of ['seat-rows', 'faction-grid', 'color-grid', 'order-list', 'pick-ladder',
-    'pick-pool', 'first-player-list', 'turn-strip', 'stats-tbody']) {
+  for (const id of ['seat-rows', 'faction-grid', 'order-list', 'pick-ladder',
+    'pick-pool', 'turn-strip', 'stats-tbody']) {
     empty(el(id));
   }
   closeSheets();
@@ -518,10 +518,22 @@ function renderTurnStrip(game, now) {
     const badge = chip.querySelector('.seat-chip__badge');
     setText(glyph, seat.glyph);
     setText(badge, formatBadge(seatBankMs(game, seat.id, now)));
-    chip.setAttribute('aria-label', `${seat.name}, ${formatRemaining(seatBankMs(game, seat.id, now))} banked`);
+    chip.setAttribute('aria-label',
+      `${seatLabel(seat)}${seat.nickname ? `, ${seat.name}` : ''}, `
+      + `${formatRemaining(seatBankMs(game, seat.id, now))} banked`);
     if (badge) badgeNodes.set(seat.id, badge);
     strip.appendChild(chip);
   });
+}
+
+/**
+ * "Next: …" text — nickname first, faction in parentheses when both exist, so
+ * the line is useful whether you know people by name or by faction.
+ * @param {import('./engine.js').Seat} seat
+ * @returns {string}
+ */
+function nextUpText(seat) {
+  return seat.nickname ? `${seat.nickname} (${seat.name})` : seat.name;
 }
 
 /**
@@ -542,7 +554,13 @@ export function renderPlay(game, now, vs) {
 
   const band = el('seat-band');
   paint(band, seat.colorHex, seat.fgHex);
-  setText(el('seat-band-name'), seat.name);
+  // The nickname leads, because at the table you say "Anthony, you're up"; the
+  // faction sits under it in the same seat colour, because the faction is what
+  // is on the board. With no nickname the faction simply takes the big line.
+  setText(el('seat-band-name'), seatLabel(seat));
+  const bandSub = el('seat-band-faction');
+  setText(bandSub, seat.nickname ? seat.name : '');
+  setHidden(bandSub, !seat.nickname);
 
   renderTick(game, now);
 
@@ -551,11 +569,11 @@ export function renderPlay(game, now, vs) {
   const composition = compositionText(game);
   setText(el('composition-line'), composition);
   setHidden(el('composition-line'), expiredNow || composition === '');
-  setText(el('next-up-line'), `Next: ${upNext.name}`);
+  setText(el('next-up-line'), `Next: ${nextUpText(upNext)}`);
   // Between turns the next-up line moves into the reserved secondary slot, so
   // that slot is never an empty hole (N7).
   setHidden(el('next-up-line'), between || game.phase === 'GAME_OVER');
-  setText(el('standby-note'), `Next: ${upNext.name}`);
+  setText(el('standby-note'), `Next: ${nextUpText(upNext)}`);
   setHidden(el('standby-note'), !between);
 
   renderStatePill(game, now);
@@ -718,7 +736,10 @@ export function renderStats(game, now, vs) {
     tr.dataset.seatId = row.seatId;
     paint(tr.querySelector('.stats-row__swatch'), row.colorHex, row.fgHex);
     setText(tr.querySelector('.stats-row__glyph'), row.glyph);
-    setText(tr.querySelector('.stats-row__name'), row.name);
+    setText(tr.querySelector('.stats-row__name'), row.label);
+    const statsSub = tr.querySelector('.stats-row__sub');
+    setText(statsSub, row.nickname ? row.name : '');
+    setHidden(statsSub, !row.nickname);
     setText(tr.querySelector('.stats-row__turns'), String(row.turns));
     setText(tr.querySelector('.stats-row__total'), formatElapsed(row.totalUsedMs));
     setText(tr.querySelector('.stats-row__avg'),
@@ -761,31 +782,39 @@ function syncTableScroll() {
 /**
  * Everything needed to draw one setup seat, with sane placeholders while it is
  * still being configured.
- * @param {{mode:string, factionId:number|null, name:string, colorHex:string}} spec
- * @returns {{name:string, label:string, glyph:string, colorHex:string, fgHex:string, configured:boolean}}
+ *
+ * `label` is what the row leads with — the nickname when there is one, the
+ * faction otherwise — and `sub` is the faction name repeated underneath, but
+ * only when a nickname has displaced it. The faction is never dropped: it is
+ * what is on the board.
+ *
+ * @param {{factionId:number|null, nickname?:string}} spec
+ * @returns {{name:string, nickname:string, label:string, sub:string,
+ *   glyph:string, colorHex:string, fgHex:string, configured:boolean}}
  */
 export function specDisplay(spec) {
-  const faction = spec.mode === 'faction' ? getFaction(spec.factionId ?? NaN) : null;
-  const typed = typeof spec.name === 'string' ? spec.name.trim() : '';
-  const name = faction ? faction.name : typed;
-  const entry = getPaletteEntry(spec.colorHex || '');
+  const faction = getFaction((spec && spec.factionId) ?? NaN);
+  const nickname = typeof spec.nickname === 'string' ? spec.nickname.trim() : '';
+  const name = faction ? faction.name : '';
   return {
     name,
-    label: name || 'Choose…',
-    glyph: faction ? faction.glyph : (name ? initialsFor(name) : '··'),
-    colorHex: entry ? entry.colorHex : DEFAULT_COLOR,
-    fgHex: entry ? entry.fgHex : DEFAULT_FG,
-    configured: name.length > 0 && entry !== null
+    nickname,
+    label: nickname || name || 'Choose…',
+    sub: nickname && name ? name : '',
+    glyph: faction ? faction.glyph : '··',
+    colorHex: faction ? faction.colorHex : DEFAULT_COLOR,
+    fgHex: faction ? faction.fgHex : DEFAULT_FG,
+    configured: faction !== null
   };
 }
 
 /**
  * Which wizard step is visible, plus the stepper dots and the footer buttons.
- * @param {number} step 1–4.
+ * @param {number} step 1–3.
  * @returns {void}
  */
 function renderStepChrome(step) {
-  for (let i = 1; i <= 4; i += 1) {
+  for (let i = 1; i <= 3; i += 1) {
     setHidden(el(`setup-step-${i}`), i !== step);
   }
   const dots = document.querySelectorAll('#setup-stepper .step-dot');
@@ -795,9 +824,47 @@ function renderStepChrome(step) {
     else dot.removeAttribute('aria-current');
     dot.dataset.state = n < step ? 'done' : (n === step ? 'current' : 'todo');
   });
-  setHidden(el('btn-setup-next'), step === 4);
-  setHidden(el('btn-start-game'), step !== 4);
+  setHidden(el('btn-setup-next'), step === 3);
+  setHidden(el('btn-start-game'), step !== 3);
   setText(el('btn-setup-back'), step === 1 ? 'Cancel' : 'Back');
+}
+
+/**
+ * The live reach readout under the seat list (R3.9).
+ *
+ * A persistent inline readout, not a hover tooltip: the whole app is built for
+ * a thumb on a phone, where there is no hover, and a number you have to go
+ * looking for is a number nobody reads. It is also advisory only — `data-level`
+ * colours it and nothing else; Next is never blocked by it.
+ *
+ * @param {any} setup
+ * @returns {void}
+ */
+function renderReach(setup) {
+  const ids = setup.seats.map((sp) => (typeof sp.factionId === 'number' ? sp.factionId : null));
+  const reach = reachAssessment(ids);
+  const box = el('reach-readout');
+  const players = `${reach.playerCount} player${reach.playerCount === 1 ? '' : 's'}`;
+
+  setText(el('reach-total'), `Reach ${reach.total}`);
+  if (!reach.complete) {
+    setText(el('reach-note'), reach.recommended === null
+      ? 'so far'
+      : `so far — ${reach.recommended} recommended for ${players}`);
+  } else if (reach.low) {
+    setText(el('reach-note'),
+      `${reach.recommended} recommended for ${players} — ${reach.shortfall} short`);
+  } else {
+    setText(el('reach-note'), reach.recommended === null
+      ? ''
+      : `${reach.recommended} recommended for ${players} — you're good`);
+  }
+  if (box) {
+    box.dataset.level = reach.low ? 'low' : (reach.complete ? 'ok' : 'partial');
+    box.setAttribute('aria-label', reach.low
+      ? `Total reach ${reach.total}, ${reach.shortfall} below the ${reach.recommended} recommended for ${players}. You can still play.`
+      : `Total reach ${reach.total} of ${reach.recommended ?? reach.total} recommended for ${players}.`);
+  }
 }
 
 /**
@@ -817,23 +884,30 @@ function renderStep1(setup) {
     if (!row || !list) return;
     const view = specDisplay(spec);
     row.dataset.seatIndex = String(index);
-    row.dataset.mode = spec.mode;
     setText(row.querySelector('.seat-row__num'), String(index + 1));
-    row.querySelectorAll('.seg-btn').forEach((btn) => {
-      const pressed = btn.getAttribute('data-mode') === spec.mode;
-      btn.setAttribute('aria-pressed', pressed ? 'true' : 'false');
-    });
     paint(row.querySelector('.seat-row__swatch'), view.colorHex, view.fgHex);
     setText(row.querySelector('.seat-row__glyph'), view.glyph);
     setText(row.querySelector('.seat-row__name'), view.label);
+    const sub = row.querySelector('.seat-row__sub');
+    setText(sub, view.sub);
+    setHidden(sub, view.sub === '');
     const identity = row.querySelector('.seat-row__identity-btn');
     if (identity) {
-      identity.setAttribute('aria-label', spec.mode === 'faction'
-        ? `Seat ${index + 1}: choose a faction (currently ${view.label})`
-        : `Seat ${index + 1}: set a name and color (currently ${view.label})`);
+      identity.setAttribute('aria-label',
+        `Seat ${index + 1}: choose a faction (currently ${view.name || 'none'})`);
+    }
+    const nick = row.querySelector('.seat-row__nick-btn');
+    if (nick) {
+      setText(nick, view.nickname ? 'Name' : '+ Name');
+      nick.setAttribute('aria-label', view.nickname
+        ? `Seat ${index + 1}: change the player name (currently ${view.nickname})`
+        : `Seat ${index + 1}: add a player name`);
+      nick.setAttribute('aria-pressed', view.nickname ? 'true' : 'false');
     }
     list.appendChild(row);
   });
+
+  renderReach(setup);
 }
 
 /**
@@ -882,7 +956,7 @@ function renderStep2(setup) {
     slot.dataset.position = String(index + 1);
     if (uid) {
       const spec = setup.seats.find((s) => s.uid === uid);
-      const view = specDisplay(spec || { mode: 'name', factionId: null, name: '', colorHex: '' });
+      const view = specDisplay(spec || { factionId: null, nickname: '' });
       const chip = document.createElement('button');
       chip.type = 'button';
       chip.className = 'pick-chip';
@@ -923,40 +997,11 @@ function renderStep2(setup) {
 }
 
 /**
- * Step 3 — first player.
+ * Step 3 — timer and alerts. Inputs the user is typing in are left alone.
  * @param {any} setup
  * @returns {void}
  */
 function renderStep3(setup) {
-  const list = el('first-player-list');
-  empty(list);
-  setup.order.forEach((uid, index) => {
-    const spec = setup.seats.find((s) => s.uid === uid);
-    if (!spec) return;
-    const item = clone('tpl-first-player-row');
-    if (!item || !list) return;
-    const view = specDisplay(spec);
-    // MN1: the order established one screen earlier stays visible here.
-    setText(item.querySelector('.first-player-row__pos'), String(index + 1));
-    const btn = item.matches('.first-player-row') ? item : item.querySelector('.first-player-row');
-    if (btn) {
-      btn.dataset.seatId = spec.uid;
-      btn.setAttribute('aria-pressed', setup.firstUid === spec.uid ? 'true' : 'false');
-    }
-    const glyph = item.querySelector('.first-player-row__glyph');
-    paint(glyph, view.colorHex, view.fgHex);
-    setText(glyph, view.glyph);
-    setText(item.querySelector('.first-player-row__name'), view.label);
-    list.appendChild(item);
-  });
-}
-
-/**
- * Step 4 — timer and alerts. Inputs the user is typing in are left alone.
- * @param {any} setup
- * @returns {void}
- */
-function renderStep4(setup) {
   const s = setup.draft;
   setValue(el('allotment-input'), String(s.allotmentMinutes));
   document.querySelectorAll('#allotment-chips .chip').forEach((chip) => {
@@ -979,7 +1024,7 @@ function renderStep4(setup) {
 /**
  * Paint the whole wizard.
  * @param {any} setup The `viewState.setup` struct.
- * @param {{step1:string[], step2:string, step3:string, step4:Record<string,string>}} validation
+ * @param {{step1:string[], step2:string, step3:Record<string,string>}} validation
  * @returns {void}
  */
 export function renderSetup(setup, validation) {
@@ -987,24 +1032,29 @@ export function renderSetup(setup, validation) {
   if (setup.step === 1) renderStep1(setup);
   if (setup.step === 2) renderStep2(setup);
   if (setup.step === 3) renderStep3(setup);
-  if (setup.step === 4) renderStep4(setup);
 
   setText(el('step-1-validation'), validation.step1.join(' '));
   setText(el('step-2-validation'), validation.step2);
-  setText(el('step-3-validation'), validation.step3);
-  setText(el('allotment-error'), validation.step4.allotmentMinutes || '');
-  setText(el('bank-cap-error'), validation.step4.bankCapMinutes || '');
+  setText(el('allotment-error'), validation.step3.allotmentMinutes || '');
+  setText(el('bank-cap-error'), validation.step3.bankCapMinutes || '');
 
   const blocked = (setup.step === 1 && validation.step1.length > 0)
-    || (setup.step === 2 && validation.step2 !== '')
-    || (setup.step === 3 && validation.step3 !== '');
+    || (setup.step === 2 && validation.step2 !== '');
   setDisabled(el('btn-setup-next'), blocked);
-  setDisabled(el('btn-start-game'), Object.keys(validation.step4).length > 0);
+  setDisabled(el('btn-start-game'), Object.keys(validation.step3).length > 0);
 }
 
 /**
- * The faction picker grid: every faction, with the ones already spoken for
- * marked and labeled with the seat that holds them (AC3).
+ * The faction picker grid: every faction in its own colour, with the ones
+ * already spoken for struck through and labelled with the seat that holds them
+ * (AC3).
+ *
+ * A taken tile keeps its real colour — greying it out made a taken faction read
+ * as *a grey faction*, which is exactly the confusion the seat colours exist to
+ * prevent. Unavailability is carried by an explicit diagonal strike plus the
+ * SEAT n pill instead. Nor is a taken tile inert: tapping one swaps the two
+ * seats, so `aria-disabled` stays false and the label says so.
+ *
  * @param {number} seatIndex The seat being edited.
  * @param {any} setup
  * @returns {void}
@@ -1017,55 +1067,44 @@ export function renderFactionPicker(seatIndex, setup) {
   for (const faction of FACTIONS) {
     const tile = clone('tpl-faction-tile');
     if (!tile || !grid) break;
-    const owner = setup.seats.findIndex((s, i) => i !== seatIndex
-      && ((s.mode === 'faction' && s.factionId === faction.id)
-        || (s.colorHex || '').toUpperCase() === faction.colorHex));
+    const owner = setup.seats.findIndex((s, i) => i !== seatIndex && s.factionId === faction.id);
     const taken = owner >= 0;
+    const mine = Boolean(spec) && spec.factionId === faction.id;
     tile.dataset.factionId = String(faction.id);
     tile.dataset.taken = taken ? 'true' : 'false';
-    tile.setAttribute('aria-disabled', taken ? 'true' : 'false');
-    tile.setAttribute('aria-pressed',
-      spec && spec.mode === 'faction' && spec.factionId === faction.id ? 'true' : 'false');
+    tile.dataset.mine = mine ? 'true' : 'false';
+    tile.setAttribute('aria-disabled', 'false');
+    tile.setAttribute('aria-pressed', mine ? 'true' : 'false');
     paint(tile, faction.colorHex, faction.fgHex);
     setText(tile.querySelector('.faction-tile__glyph'), faction.glyph);
     setText(tile.querySelector('.faction-tile__name'), faction.name);
-    setText(tile.querySelector('.faction-tile__taken'), taken ? `Seat ${owner + 1}` : '');
+    setText(tile.querySelector('.faction-tile__reach'), `Reach ${faction.reach}`);
+    setText(tile.querySelector('.faction-tile__taken'),
+      taken ? `SEAT ${owner + 1}` : (mine ? `SEAT ${seatIndex + 1}` : ''));
+    tile.setAttribute('aria-label', taken
+      ? `${faction.name}, reach ${faction.reach}, taken by seat ${owner + 1}. Tap to swap.`
+      : `${faction.name}, reach ${faction.reach}${mine ? ', this seat' : ''}`);
     grid.appendChild(tile);
   }
 }
 
 /**
- * The name editor: the typed name plus the eleven-color grid, with taken colors
- * disabled.
+ * The nickname editor: one optional free-text field. Clearing it is a valid
+ * answer — the seat falls back to its faction name.
  * @param {number} seatIndex
  * @param {any} setup
- * @param {{name:string, colorHex:string, error:string}} draft
+ * @param {{nickname:string, error:string}} draft
  * @returns {void}
  */
-export function renderNameEditor(seatIndex, setup, draft) {
-  setText(el('name-editor-title'), `Name for seat ${seatIndex + 1}`);
-  const input = el('name-input');
-  if (input && document.activeElement !== input) input.value = draft.name;
-  setText(el('name-error'), draft.error);
-
-  const grid = el('color-grid');
-  empty(grid);
-  for (const entry of PALETTE) {
-    const swatch = clone('tpl-color-swatch');
-    if (!swatch || !grid) break;
-    const owner = setup.seats.findIndex((s, i) => i !== seatIndex
-      && (s.colorHex || '').toUpperCase() === entry.colorHex);
-    const taken = owner >= 0;
-    swatch.dataset.colorHex = entry.colorHex;
-    swatch.dataset.taken = taken ? 'true' : 'false';
-    swatch.setAttribute('aria-disabled', taken ? 'true' : 'false');
-    swatch.setAttribute('aria-pressed', draft.colorHex === entry.colorHex ? 'true' : 'false');
-    paint(swatch, entry.colorHex, entry.fgHex);
-    setText(swatch.querySelector('.color-swatch__glyph'), entry.glyph);
-    setText(swatch.querySelector('.color-swatch__name'),
-      taken ? `${entry.colorName} — seat ${owner + 1}` : entry.colorName);
-    grid.appendChild(swatch);
-  }
+export function renderNicknameEditor(seatIndex, setup, draft) {
+  const view = specDisplay(setup.seats[seatIndex] || { factionId: null, nickname: '' });
+  setText(el('nickname-editor-title'), `Player name for seat ${seatIndex + 1}`);
+  setText(el('nickname-editor-faction'), view.name
+    ? `Playing ${view.name}. The faction stays on screen either way.`
+    : 'Pick a faction for this seat too — the name sits alongside it.');
+  const input = el('nickname-input');
+  if (input && document.activeElement !== input) input.value = draft.nickname;
+  setText(el('nickname-error'), draft.error);
 }
 
 /**

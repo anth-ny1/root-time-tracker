@@ -19,7 +19,7 @@
  * All times are integer milliseconds. Colors are uppercase `#RRGGBB`.
  */
 
-import { getFaction, getPaletteEntry, initialsFor, PAPER } from './factions.js';
+import { FACTIONS, getFaction } from './factions.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Constants
@@ -72,9 +72,11 @@ export const PHASES = Object.freeze([
 export const MIN_SEATS = 2;
 /** Maximum number of seats in a game. */
 export const MAX_SEATS = 6;
+/** Maximum length of a seat's optional nickname, after trimming. */
+export const MAX_NICKNAME = 16;
 
 /** Window inside which a repeat activation of one control is ignored (13.11). */
-export const DOUBLE_TAP_GUARD_MS = 200;
+export const DOUBLE_TAP_GUARD_MS = 400;
 /** How long "+ Extra time" stays armed as "Confirm" before disarming (R6.4). */
 export const CONFIRM_WINDOW_MS = 3000;
 /** Toast lifetime (R6.9). */
@@ -552,36 +554,18 @@ export function shuffle(array, rng) {
 }
 
 /**
- * Rotate an ordered list so the item at `index` becomes position 1, preserving
- * the cyclic sequence (R5.1). `[A,B,C,D]` with `index = 2` → `[C,D,A,B]`.
- *
- * @template T
- * @param {ReadonlyArray<T>} array The input; never mutated.
- * @param {number} index 0-based index of the new first element.
- * @returns {T[]} A new, rotated array.
- * @throws {TypeError} When `array` is not an array or `index` is not an integer.
- */
-export function rotateToFirst(array, index) {
-  if (!Array.isArray(array)) throw new TypeError('rotateToFirst: expected an array');
-  if (!Number.isInteger(index)) throw new TypeError('rotateToFirst: expected an integer index');
-  if (array.length === 0) return [];
-  const n = array.length;
-  const k = ((index % n) + n) % n;
-  return array.slice(k).concat(array.slice(0, k));
-}
-
-/**
  * @typedef {object} SeatSpec
- * @property {'faction'|'name'} mode
- * @property {number|null} factionId 1..11 in faction mode, else `null`.
- * @property {string} name Typed name in name mode; ignored in faction mode.
- * @property {string} colorHex One of the eleven palette colors.
+ * @property {number|null} factionId 1..14; `null` while the seat is unset.
+ * @property {string} [nickname] Optional player name, 0–16 characters after
+ *   trimming. The seat's color, glyph and faction name always come from the
+ *   faction; a nickname is only ever an addition to it.
  */
 
 /**
  * Validate the seat roster produced by setup step 1: 2–6 seats, every seat with
- * a distinct identity and a distinct palette color, every name 1–16 characters
- * after trimming (R3.2, R3.3, AC2, AC3).
+ * a real and distinct faction, every nickname at most 16 characters after
+ * trimming (R3.2, R3.3, AC2, AC3). Nicknames need not be unique — the faction
+ * beside the name always disambiguates two players called Sam.
  *
  * @param {ReadonlyArray<SeatSpec>} seatSpecs
  * @returns {{ok: boolean, errors: string[]}} Human-readable messages, empty
@@ -597,8 +581,6 @@ export function validateSeatSpecs(seatSpecs) {
   if (seatSpecs.length > MAX_SEATS) errors.push(`A game allows at most ${MAX_SEATS} seats.`);
 
   const seenFactions = new Set();
-  const seenColors = new Set();
-  const seenNames = new Set();
 
   seatSpecs.forEach((spec, i) => {
     const label = `Seat ${i + 1}`;
@@ -606,42 +588,176 @@ export function validateSeatSpecs(seatSpecs) {
       errors.push(`${label} is not configured.`);
       return;
     }
-    if (spec.mode !== 'faction' && spec.mode !== 'name') {
-      errors.push(`${label} has no identity mode.`);
-      return;
-    }
-    if (spec.mode === 'faction') {
-      const faction = getFaction(spec.factionId ?? NaN);
-      if (!faction) {
-        errors.push(`${label} has no faction chosen.`);
-      } else if (seenFactions.has(faction.id)) {
-        errors.push(`${label} repeats the faction ${faction.name}.`);
-      } else {
-        seenFactions.add(faction.id);
-      }
+    const faction = getFaction(spec.factionId ?? NaN);
+    if (!faction) {
+      errors.push(`${label} has no faction chosen.`);
+    } else if (seenFactions.has(faction.id)) {
+      errors.push(`${label} repeats the faction ${faction.name}.`);
     } else {
-      const name = typeof spec.name === 'string' ? spec.name.trim() : '';
-      if (name.length < 1) {
-        errors.push(`${label} needs a name.`);
-      } else if (name.length > 16) {
-        errors.push(`${label}'s name is longer than 16 characters.`);
-      } else if (seenNames.has(name.toLowerCase())) {
-        errors.push(`${label} repeats the name ${name}.`);
-      } else {
-        seenNames.add(name.toLowerCase());
-      }
+      seenFactions.add(faction.id);
     }
-    const entry = getPaletteEntry(typeof spec.colorHex === 'string' ? spec.colorHex : '');
-    if (!entry) {
-      errors.push(`${label} has no color chosen.`);
-    } else if (seenColors.has(entry.colorHex)) {
-      errors.push(`${label} repeats the color ${entry.colorName}.`);
-    } else {
-      seenColors.add(entry.colorHex);
+    const nickname = typeof spec.nickname === 'string' ? spec.nickname.trim() : '';
+    if (nickname.length > MAX_NICKNAME) {
+      errors.push(`${label}'s name is longer than ${MAX_NICKNAME} characters.`);
     }
   });
 
   return { ok: errors.length === 0, errors };
+}
+
+/**
+ * The lowest-numbered faction nobody has claimed.
+ * @param {ReadonlyArray<number|null|undefined>} takenIds
+ * @returns {number|null} `null` only if all fourteen are taken, which cannot
+ *   happen with six seats.
+ */
+export function firstFreeFactionId(takenIds) {
+  const taken = new Set(
+    (Array.isArray(takenIds) ? takenIds : []).filter((n) => typeof n === 'number')
+  );
+  const free = FACTIONS.find((f) => !taken.has(f.id));
+  return free ? free.id : null;
+}
+
+/**
+ * Add or drop one seat, with the removed-seat stash (R3.8).
+ *
+ * Removing a seat is not destructive and so asks for no confirmation: the seat
+ * is moved to the stash whole, and the next addition pops it back with its
+ * faction *and* its nickname intact. Only once the stash is empty does an
+ * addition mint a brand-new seat. A restored seat whose faction was claimed
+ * while it was away (a swap, or another seat added meanwhile) keeps its
+ * nickname and is given the first free faction instead.
+ *
+ * Pure: neither input array is mutated, and the specs themselves are copied.
+ *
+ * @param {{seats: ReadonlyArray<any>, removed?: ReadonlyArray<any>,
+ *   delta: number, createSeat?: (factionId: number|null) => any}} args
+ *   `createSeat` mints a brand-new seat spec — `app.js` passes one that also
+ *   assigns a uid. The default builds a bare `{factionId, nickname}`.
+ * @returns {{seats: any[], removed: any[], changed: boolean, restored: boolean}}
+ *   `changed` is false when the change would leave the 2–6 seat range.
+ */
+export function changeSeatRoster({ seats, removed = [], delta, createSeat }) {
+  const current = Array.isArray(seats) ? seats.slice() : [];
+  const stash = Array.isArray(removed) ? removed.slice() : [];
+  const step = Number(delta);
+  const next = current.length + step;
+  if (!Number.isInteger(step) || step === 0
+    || next < MIN_SEATS || next > MAX_SEATS) {
+    return { seats: current, removed: stash, changed: false, restored: false };
+  }
+
+  if (step < 0) {
+    const doomed = current.pop();
+    if (doomed !== undefined) stash.push(doomed);
+    return { seats: current, removed: stash, changed: true, restored: false };
+  }
+
+  const taken = current.map((s) => (s && typeof s.factionId === 'number' ? s.factionId : null));
+  const recycled = stash.pop();
+  if (recycled !== undefined) {
+    const seat = { ...recycled };
+    if (typeof seat.factionId !== 'number' || taken.includes(seat.factionId)) {
+      seat.factionId = firstFreeFactionId(taken);
+    }
+    current.push(seat);
+    return { seats: current, removed: stash, changed: true, restored: true };
+  }
+
+  const mint = typeof createSeat === 'function'
+    ? createSeat
+    : (factionId) => ({ factionId, nickname: '' });
+  current.push(mint(firstFreeFactionId(taken)));
+  return { seats: current, removed: stash, changed: true, restored: false };
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Reach (R3.9)
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * The minimum total Reach the rulebook recommends for each player count. A
+ * table below its number is perfectly playable — it just tends toward a quiet
+ * game — so this is advisory, never a validation gate.
+ * @type {Readonly<Record<number, number>>}
+ */
+export const REACH_MINIMUMS = Object.freeze({ 2: 17, 3: 18, 4: 21, 5: 25, 6: 28 });
+
+/** Reach scored by a Vagabond that is not the first Vagabond in the game. */
+export const EXTRA_VAGABOND_REACH = 2;
+
+/**
+ * Sum the Reach of a set of chosen factions.
+ *
+ * The one wrinkle is the Vagabond rule: the first Vagabond in the game scores
+ * its full Reach (5) and every further Vagabond scores {@link
+ * EXTRA_VAGABOND_REACH}. Both roster entries — `Vagabond` and `Vagabond (2)` —
+ * are flagged as Vagabonds, so which one is discounted follows order of
+ * appearance rather than which entry it is: a table that fields only
+ * `Vagabond (2)` still has exactly one Vagabond and scores the full 5.
+ *
+ * @param {ReadonlyArray<number|null|undefined>} factionIds Ids in seat order;
+ *   unset seats (`null`) contribute nothing.
+ * @returns {number} Total Reach; `0` for an empty or unrecognized list.
+ */
+export function reachTotal(factionIds) {
+  if (!Array.isArray(factionIds)) return 0;
+  let total = 0;
+  let vagabondsSeen = 0;
+  for (const id of factionIds) {
+    const faction = getFaction(typeof id === 'number' ? id : NaN);
+    if (!faction) continue;
+    if (faction.vagabond) {
+      vagabondsSeen += 1;
+      total += vagabondsSeen === 1 ? faction.reach : EXTRA_VAGABOND_REACH;
+    } else {
+      total += faction.reach;
+    }
+  }
+  return total;
+}
+
+/**
+ * The recommended minimum total Reach for a player count.
+ * @param {number} playerCount
+ * @returns {number|null} The threshold, or `null` outside 2–6 players.
+ */
+export function recommendedReach(playerCount) {
+  const n = Number(playerCount);
+  if (!Number.isInteger(n)) return null;
+  return Object.prototype.hasOwnProperty.call(REACH_MINIMUMS, n)
+    ? REACH_MINIMUMS[n]
+    : null;
+}
+
+/**
+ * The live reach readout for setup step 1 (R3.9).
+ *
+ * @param {ReadonlyArray<number|null|undefined>} factionIds Ids in seat order,
+ *   one entry per seat including seats that are not set yet.
+ * @returns {{total:number, recommended:number|null, shortfall:number,
+ *   playerCount:number, complete:boolean, low:boolean}} `complete` is false
+ *   while any seat is unset — the total is a running subtotal then, so `low` is
+ *   suppressed rather than crying wolf. `low` is advisory: it colours the
+ *   readout and nothing else, and never gates the Next button.
+ */
+export function reachAssessment(factionIds) {
+  const ids = Array.isArray(factionIds) ? factionIds : [];
+  const playerCount = ids.length;
+  const total = reachTotal(ids);
+  const recommended = recommendedReach(playerCount);
+  const complete = playerCount > 0
+    && ids.every((id) => getFaction(typeof id === 'number' ? id : NaN) !== null);
+  const shortfall = recommended === null ? 0 : Math.max(0, recommended - total);
+  return {
+    total,
+    recommended,
+    shortfall,
+    playerCount,
+    complete,
+    low: complete && shortfall > 0
+  };
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -740,9 +856,9 @@ export function compositionLine(game) {
  * @typedef {object} Seat
  * @property {string} id             `s1`…`s6`, stable for the life of the game.
  * @property {number} seatNumber     1-based setup-screen seat number.
- * @property {'faction'|'name'} mode
- * @property {number|null} factionId
- * @property {string} name           Faction name or the typed player name.
+ * @property {number} factionId     1..14; every seat is a faction.
+ * @property {string} name           The faction's name.
+ * @property {string} nickname       The player's name, or `''` when unset.
  * @property {string} glyph          Exactly two characters.
  * @property {string} colorHex       `#RRGGBB`.
  * @property {string} fgHex          Paired foreground token.
@@ -782,25 +898,48 @@ export function compositionLine(game) {
  */
 
 /**
+ * Trim a nickname and clamp it to {@link MAX_NICKNAME} characters.
+ * @param {unknown} raw
+ * @returns {string} `''` when there is no usable nickname.
+ */
+function normalizeNickname(raw) {
+  if (typeof raw !== 'string') return '';
+  return raw.trim().slice(0, MAX_NICKNAME);
+}
+
+/**
+ * What to call a seat in one line: the player's nickname when they gave one,
+ * otherwise the faction's name. Everything spoken or announced uses this; the
+ * faction stays visible beside it in the UI, so the identity is never lost.
+ *
+ * @param {{name:string, nickname?:string}} seat
+ * @returns {string}
+ */
+export function seatLabel(seat) {
+  if (seat === null || typeof seat !== 'object') return '';
+  const nickname = normalizeNickname(seat.nickname);
+  return nickname !== '' ? nickname : String(seat.name ?? '');
+}
+
+/**
  * Build a Seat from a validated {@link SeatSpec}.
  * @param {SeatSpec} spec
  * @param {number} index 0-based position in play order.
  * @returns {Seat}
+ * @throws {TypeError} When the spec carries no recognized faction.
  */
 function seatFromSpec(spec, index) {
-  const faction = spec.mode === 'faction' ? getFaction(spec.factionId ?? NaN) : null;
-  const colorHex = (typeof spec.colorHex === 'string' ? spec.colorHex : '').trim().toUpperCase();
-  const entry = getPaletteEntry(colorHex);
-  const name = faction ? faction.name : String(spec.name ?? '').trim();
+  const faction = getFaction(spec.factionId ?? NaN);
+  if (!faction) throw new TypeError('seatFromSpec: seat has no faction');
   return {
     id: `s${index + 1}`,
     seatNumber: index + 1,
-    mode: spec.mode,
-    factionId: faction ? faction.id : null,
-    name,
-    glyph: faction ? faction.glyph : initialsFor(name),
-    colorHex: entry ? entry.colorHex : colorHex,
-    fgHex: entry ? entry.fgHex : PAPER,
+    factionId: faction.id,
+    name: faction.name,
+    nickname: normalizeNickname(spec.nickname),
+    glyph: faction.glyph,
+    colorHex: faction.colorHex,
+    fgHex: faction.fgHex,
     bankMs: 0,
     turns: 0,
     totalUsedMs: 0,
@@ -881,26 +1020,23 @@ export function normalizeGame(raw) {
     if (typeof s.id !== 'string' || s.id.length === 0) return null;
     if (seenIds.has(s.id)) return null;
     seenIds.add(s.id);
-    if (typeof s.name !== 'string') return null;
-    if (s.mode !== 'faction' && s.mode !== 'name') return null;
     const bank = Number(s.bankMs);
     if (!Number.isFinite(bank) || bank < 0) return null;
-    const faction = s.factionId === null || s.factionId === undefined
-      ? null : getFaction(Number(s.factionId));
-    const entry = getPaletteEntry(typeof s.colorHex === 'string' ? s.colorHex : '');
+    // Every seat is a faction now. A save from the old name-mode build has no
+    // recognizable faction on at least one seat, so it is discarded rather than
+    // resurrected as a colorless ghost (R10.5).
+    const faction = getFaction(Number(s.factionId));
+    if (!faction) return null;
     const longestRound = Number(s.longestTurnRound);
     seats.push({
       id: s.id,
       seatNumber: Number.isFinite(Number(s.seatNumber)) ? Math.round(Number(s.seatNumber)) : i + 1,
-      mode: s.mode,
-      factionId: faction ? faction.id : null,
-      name: s.name,
-      glyph: typeof s.glyph === 'string' && s.glyph.length > 0
-        ? s.glyph
-        : (faction ? faction.glyph : initialsFor(s.name)),
-      colorHex: entry ? entry.colorHex
-        : (typeof s.colorHex === 'string' ? s.colorHex.toUpperCase() : '#5A5A63'),
-      fgHex: entry ? entry.fgHex : (typeof s.fgHex === 'string' ? s.fgHex : PAPER),
+      factionId: faction.id,
+      name: faction.name,
+      nickname: normalizeNickname(s.nickname),
+      glyph: faction.glyph,
+      colorHex: faction.colorHex,
+      fgHex: faction.fgHex,
       bankMs: Math.round(bank),
       turns: nonNegInt(s.turns),
       totalUsedMs: nonNegInt(s.totalUsedMs),
@@ -1121,7 +1257,7 @@ export function startTurn(game, now) {
 
   const g = deepCopy(game);
   const seat = g.seats[g.currentIndex];
-  snapshotInPlace(g, `start of ${seat.name}'s turn — Round ${g.round}`);
+  snapshotInPlace(g, `start of ${seatLabel(seat)}'s turn — Round ${g.round}`);
   applyGrantInPlace(g);
   g.turnUsedMs = 0;
   g.warnFired = false;
@@ -1139,7 +1275,7 @@ export function startTurn(game, now) {
     return okResult(g, [
       { type: 'alert', kind: 'zero' },
       { type: 'wake', action: 'release' },
-      { type: 'announce', level: 'assertive', text: `Time expired for ${seat.name}.` },
+      { type: 'announce', level: 'assertive', text: `Time expired for ${seatLabel(seat)}.` },
       { type: 'focusPrimary' },
       { type: 'persist' }
     ]);
@@ -1150,7 +1286,7 @@ export function startTurn(game, now) {
     {
       type: 'announce',
       level: 'polite',
-      text: `Round ${g.round}, ${seat.name}, ${speakDuration(seat.bankMs)}`
+      text: `Round ${g.round}, ${seatLabel(seat)}, ${speakDuration(seat.bankMs)}`
     },
     { type: 'focusPrimary' },
     { type: 'persist' }
@@ -1199,7 +1335,7 @@ export function endTurn(game, now) {
     }
   }
 
-  snapshotInPlace(g, `end of ${seat.name}'s turn — Round ${g.round}`);
+  snapshotInPlace(g, `end of ${seatLabel(seat)}'s turn — Round ${g.round}`);
   g.runningSince = null;
   g.lastSeenNow = null;
 
@@ -1226,7 +1362,7 @@ export function endTurn(game, now) {
   const upNext = g.seats[g.currentIndex];
   return okResult(g, [
     { type: 'wake', action: 'release' },
-    { type: 'announce', level: 'polite', text: `Round ${g.round}, ${upNext.name}, up next` },
+    { type: 'announce', level: 'polite', text: `Round ${g.round}, ${seatLabel(upNext)}, up next` },
     { type: 'focusPrimary' },
     { type: 'persist' }
   ]);
@@ -1310,7 +1446,7 @@ export function grantExtra(game, now) {
   g.lastSeenNow = null;
 
   return okResult(g, [
-    { type: 'announce', level: 'polite', text: `One minute added for ${seat.name}` },
+    { type: 'announce', level: 'polite', text: `One minute added for ${seatLabel(seat)}` },
     { type: 'focusPrimary' },
     { type: 'persist' }
   ]);
@@ -1429,7 +1565,7 @@ export function tick(game, now) {
       effects.push(
         { type: 'alert', kind: 'zero' },
         { type: 'wake', action: 'release' },
-        { type: 'announce', level: 'assertive', text: `Time expired for ${seat.name}.` },
+        { type: 'announce', level: 'assertive', text: `Time expired for ${seatLabel(seat)}.` },
         { type: 'focusPrimary' }
       );
     } else {
@@ -1448,7 +1584,7 @@ export function tick(game, now) {
       {
         type: 'announce',
         level: 'polite',
-        text: `${formatRemaining(rem)} remaining for ${seat.name}`
+        text: `${formatRemaining(rem)} remaining for ${seatLabel(seat)}`
       },
       { type: 'persist' }
     ]);
@@ -1519,7 +1655,7 @@ export function reconcileOnLoad(game, now) {
     effects.push({
       type: 'announce',
       level: 'assertive',
-      text: `Time expired for ${seat.name}.`
+      text: `Time expired for ${seatLabel(seat)}.`
     });
   }
   g.pendingGapMs = gap > GAP_BANNER_THRESHOLD_MS ? gap : 0;
@@ -1738,7 +1874,9 @@ export function rematch(game, now) {
  * @typedef {object} StatsRow
  * @property {string} seatId
  * @property {number} seatNumber
- * @property {string} name
+ * @property {string} name     The faction's name.
+ * @property {string} nickname The player's name, or `''`.
+ * @property {string} label    Nickname when there is one, else the faction.
  * @property {string} glyph
  * @property {string} colorHex
  * @property {string} fgHex
@@ -1784,6 +1922,8 @@ export function buildStats(game, now) {
     seatId: seat.id,
     seatNumber: seat.seatNumber,
     name: seat.name,
+    nickname: seat.nickname,
+    label: seatLabel(seat),
     glyph: seat.glyph,
     colorHex: seat.colorHex,
     fgHex: seat.fgHex,
@@ -1799,7 +1939,7 @@ export function buildStats(game, now) {
   let longest = null;
   for (const seat of game.seats) {
     if (seat.longestTurnMs > 0 && (longest === null || seat.longestTurnMs > longest.ms)) {
-      longest = { ms: seat.longestTurnMs, seatName: seat.name, round: seat.longestTurnRound };
+      longest = { ms: seat.longestTurnMs, seatName: seatLabel(seat), round: seat.longestTurnRound };
     }
   }
 
@@ -1827,14 +1967,17 @@ export function buildStats(game, now) {
  */
 export function buildSummaryText(game, now) {
   const stats = buildStats(game, now);
-  const width = stats.rows.reduce((w, r) => Math.max(w, r.name.length), 0);
+  // A nicknamed seat prints as "Anthony (Marquise de Cat)": the summary is
+  // pasted into a chat where the faction is the half everyone recognizes.
+  const nameOf = (row) => (row.nickname ? `${row.nickname} (${row.name})` : row.name);
+  const width = stats.rows.reduce((w, r) => Math.max(w, nameOf(r).length), 0);
   const lines = [
     `Root Turn Timer — ${stats.rounds} round${stats.rounds === 1 ? '' : 's'}, `
     + `${formatElapsed(stats.wallClockMs)} total`
   ];
   for (const row of stats.rows) {
     lines.push(
-      `${row.name.padEnd(width)}  ${row.turns} turns  `
+      `${nameOf(row).padEnd(width)}  ${row.turns} turns  `
       + `${formatElapsed(row.totalUsedMs)} used  `
       + `${row.avgPerTurnMs === null ? '—' : formatElapsed(row.avgPerTurnMs)} avg  `
       + `${row.zeroCount} zeros  `

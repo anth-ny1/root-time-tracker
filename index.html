@@ -100,8 +100,7 @@
       <ol id="setup-stepper" class="stepper" aria-label="Setup progress">
         <li class="step-dot" data-step="1" aria-current="step"><span class="step-dot__n">1</span><span class="step-dot__label">Seats</span></li>
         <li class="step-dot" data-step="2"><span class="step-dot__n">2</span><span class="step-dot__label">Order</span></li>
-        <li class="step-dot" data-step="3"><span class="step-dot__n">3</span><span class="step-dot__label">First</span></li>
-        <li class="step-dot" data-step="4"><span class="step-dot__n">4</span><span class="step-dot__label">Timer</span></li>
+        <li class="step-dot" data-step="3"><span class="step-dot__n">3</span><span class="step-dot__label">Timer</span></li>
       </ol>
     </header>
 
@@ -123,12 +122,19 @@
         <ul id="seat-rows" class="seat-rows"></ul>
 
         <p id="step-1-validation" class="validation" role="status"></p>
+
+        <!-- Reach: a permanent inline readout, not a tooltip. Advisory only, and
+             last in the step so the sticky bar never covers a real error. -->
+        <div id="reach-readout" class="reach" data-level="ok" role="status">
+          <span id="reach-total" class="reach__total">Reach 0</span>
+          <span id="reach-note" class="reach__note"></span>
+        </div>
       </section>
 
       <!-- ── Step 2 · Turn order ── -->
       <section id="setup-step-2" class="wizstep" aria-labelledby="step-2-title" hidden>
         <h3 id="step-2-title" class="wizstep__title">Turn order</h3>
-        <p class="wizstep__hint">Drag a handle, use the arrows, or shuffle.</p>
+        <p class="wizstep__hint">Whoever is at the top goes first. Drag a handle, use the arrows, or shuffle.</p>
 
         <div class="btn-row">
           <button type="button" id="btn-shuffle-order" class="btn btn--accent btn--wide">
@@ -157,25 +163,9 @@
         <p id="step-2-validation" class="validation" role="status"></p>
       </section>
 
-      <!-- ── Step 3 · First player ── -->
+      <!-- ── Step 3 · Timer & alerts ── -->
       <section id="setup-step-3" class="wizstep" aria-labelledby="step-3-title" hidden>
-        <h3 id="step-3-title" class="wizstep__title">Who goes first?</h3>
-        <p class="wizstep__hint">The order stays the same — it just rotates to start here.</p>
-
-        <ul id="first-player-list" class="first-player-list"></ul>
-
-        <div class="btn-row">
-          <button type="button" id="btn-random-first" class="btn btn--ghost btn--wide">
-            <span aria-hidden="true">⚄</span> Random first player
-          </button>
-        </div>
-
-        <p id="step-3-validation" class="validation" role="status"></p>
-      </section>
-
-      <!-- ── Step 4 · Timer & alerts ── -->
-      <section id="setup-step-4" class="wizstep" aria-labelledby="step-4-title" hidden>
-        <h3 id="step-4-title" class="wizstep__title">Timer &amp; alerts</h3>
+        <h3 id="step-3-title" class="wizstep__title">Timer &amp; alerts</h3>
 
         <div class="field">
           <label class="field__label" for="allotment-input">Minutes per turn</label>
@@ -296,6 +286,7 @@
 
     <div id="seat-band" style="--seat-color:#E07B18;--seat-fg:#101014;">
       <span id="seat-band-name">Marquise de Cat</span>
+      <span id="seat-band-faction" hidden></span>
     </div>
 
     <div class="play-main">
@@ -491,26 +482,24 @@
     <div id="faction-grid" class="faction-grid"></div>
   </div>
 
-  <!-- ══ Name editor ═══════════════════════════════════════════════════════ -->
-  <div id="name-editor" class="overlay" data-open="false" role="dialog" aria-modal="true" aria-labelledby="name-editor-title">
+  <!-- ══ Nickname editor ═══════════════════════════════════════════════════ -->
+  <div id="nickname-editor" class="overlay" data-open="false" role="dialog" aria-modal="true" aria-labelledby="nickname-editor-title">
     <div class="overlay__head">
-      <h2 id="name-editor-title" class="overlay__title">Player name</h2>
-      <button type="button" id="btn-name-cancel" class="btn btn--icon" aria-label="Cancel">×</button>
+      <h2 id="nickname-editor-title" class="overlay__title">Player name</h2>
+      <button type="button" id="btn-nickname-cancel" class="btn btn--icon" aria-label="Cancel">×</button>
     </div>
     <div class="overlay__body">
+      <p id="nickname-editor-faction" class="static-note static-note--plain"></p>
       <div class="field">
-        <label class="field__label" for="name-input">Name</label>
-        <input type="text" id="name-input" class="input" maxlength="16" autocomplete="off"
+        <label class="field__label" for="nickname-input">Name (optional)</label>
+        <input type="text" id="nickname-input" class="input" maxlength="16" autocomplete="off"
                autocapitalize="words" spellcheck="false" placeholder="e.g. Anthony">
-        <p id="name-error" class="validation" role="status"></p>
-      </div>
-      <div class="field">
-        <span class="field__label" id="color-grid-label">Color</span>
-        <div id="color-grid" class="color-grid" role="group" aria-labelledby="color-grid-label"></div>
+        <p id="nickname-error" class="validation" role="status"></p>
       </div>
     </div>
     <div class="overlay__foot">
-      <button type="button" id="btn-name-save" class="btn btn--primary btn--wide">Save</button>
+      <button type="button" id="btn-nickname-save" class="btn btn--primary btn--wide">Save</button>
+      <button type="button" id="btn-nickname-clear" class="btn btn--ghost btn--wide">Remove name</button>
     </div>
   </div>
 
@@ -535,36 +524,32 @@
 <!-- ══ Templates ═══════════════════════════════════════════════════════════ -->
 
 <template id="tpl-seat-row">
-  <li class="seat-row" data-seat-index="0" data-mode="faction">
+  <li class="seat-row" data-seat-index="0">
     <span class="seat-row__num">1</span>
     <button type="button" class="seat-row__identity-btn">
       <span class="seat-row__swatch" style="--seat-color:#5A5A63;--seat-fg:#FFFFFF;">
         <span class="seat-row__glyph">··</span>
       </span>
-      <span class="seat-row__name">Choose…</span>
+      <span class="seat-row__text">
+        <span class="seat-row__name">Choose…</span>
+        <span class="seat-row__sub" hidden></span>
+      </span>
       <span class="seat-row__chev" aria-hidden="true">›</span>
     </button>
-    <div class="seat-row__mode" role="group" aria-label="Identity type">
-      <button type="button" class="seg-btn" data-mode="faction" aria-pressed="true">Faction</button>
-      <button type="button" class="seg-btn" data-mode="name" aria-pressed="false">Name</button>
-    </div>
+    <button type="button" class="seat-row__nick-btn" aria-pressed="false">+ Name</button>
   </li>
 </template>
 
 <template id="tpl-faction-tile">
   <button type="button" class="faction-tile" data-faction-id="1" data-taken="false" aria-disabled="false"
           style="--seat-color:#E07B18;--seat-fg:#101014;">
-    <span class="faction-tile__glyph">MC</span>
+    <span class="faction-tile__strike" aria-hidden="true"></span>
+    <span class="faction-tile__top">
+      <span class="faction-tile__glyph">MC</span>
+      <span class="faction-tile__reach">Reach 10</span>
+    </span>
     <span class="faction-tile__name">Marquise de Cat</span>
-    <span class="faction-tile__taken">Seat 1</span>
-  </button>
-</template>
-
-<template id="tpl-color-swatch">
-  <button type="button" class="color-swatch" data-color-hex="#E07B18" data-taken="false" aria-pressed="false"
-          style="--seat-color:#E07B18;--seat-fg:#101014;">
-    <span class="color-swatch__glyph">MC</span>
-    <span class="color-swatch__name">Orange</span>
+    <span class="faction-tile__taken">SEAT 1</span>
   </button>
 </template>
 
@@ -578,17 +563,6 @@
       <button type="button" class="btn-order-up btn btn--icon" aria-label="Move up">↑</button>
       <button type="button" class="btn-order-down btn btn--icon" aria-label="Move down">↓</button>
     </span>
-  </li>
-</template>
-
-<template id="tpl-first-player-row">
-  <li>
-    <button type="button" class="first-player-row" data-seat-id="s1" aria-pressed="false">
-      <span class="first-player-row__pos">1</span>
-      <span class="first-player-row__glyph" style="--seat-color:#E07B18;--seat-fg:#101014;">MC</span>
-      <span class="first-player-row__name">Marquise de Cat</span>
-      <span class="first-player-row__tick" aria-hidden="true">✓</span>
-    </button>
   </li>
 </template>
 
@@ -606,7 +580,10 @@
       <span class="stats-row__swatch" style="--seat-color:#E07B18;--seat-fg:#101014;">
         <span class="stats-row__glyph">MC</span>
       </span>
-      <span class="stats-row__name">Marquise de Cat</span>
+      <span class="stats-row__text">
+        <span class="stats-row__name">Marquise de Cat</span>
+        <span class="stats-row__sub" hidden></span>
+      </span>
     </th>
     <td class="stats-row__turns">3</td>
     <td class="stats-row__total">8:12</td>

@@ -5,7 +5,8 @@ Version 1.0 · Status: ready for implementation · Audience: implementer + revie
 A per-turn time tracker for the board game *Root* (Leder Games). Static site: plain
 `index.html` + CSS + JS served from a local HTTP server. No backend, no build step, no npm
 dependencies, no external network calls at runtime. Primary target is a phone lying on or
-held over a table — iOS Safari 16.4+ and Android Chrome 110+. Desktop browsers must work but are not the design target.
+held over a table — iOS Safari 16.4+ and Android Chrome 110+. Desktop browsers must work but
+are not the design target.
 
 ---
 
@@ -38,7 +39,8 @@ player, Root faction seat identities, pause, single-step undo, low-time and zero
 4. No simultaneous/chess-clock mode (only one clock runs at a time).
 5. No per-action or per-phase sub-timers (e.g. Birdsong/Daylight/Evening).
 6. No game history beyond the single most recent game; no multi-game archive.
-7. No service worker, offline install prompt, or app-store packaging. (A `manifest.json` may be added later; it is not required and must not be a dependency.)
+7. No service worker, offline install prompt, or app-store packaging. (A `manifest.json` may
+   be added later; it is not required and must not be a dependency.)
 8. No localization; English only. No theming beyond the required light/dark support.
 9. No file downloads or exports (see §11.4 — summary is copied to clipboard as text).
 10. No spectator/second-screen mode.
@@ -48,44 +50,81 @@ player, Root faction seat identities, pause, single-step undo, low-time and zero
 ## 3. Seat identities: Root factions and colors
 
 ### 3.1 Faction list
-The complete faction roster (base game + Riverfolk + Underworld + Marauders expansions),
-verified against the published faction list:
+The complete faction roster (base game + Riverfolk + Underworld + Marauders + Homeland
+expansions), verified against the published faction list:
 
-| # | Faction | Box | Color name | Hex | Glyph |
-|---|---|---|---|---|---|
-| 1 | Marquise de Cat | Base | Orange | `#E07B18` | MC |
-| 2 | Eyrie Dynasties | Base | Blue | `#3B7DD8` | ED |
-| 3 | Woodland Alliance | Base | Green | `#2E8B4F` | WA |
-| 4 | Vagabond | Base | Charcoal grey | `#5A5A63` | VB |
-| 5 | Lizard Cult | Riverfolk | Yellow | `#E3C21A` | LC |
-| 6 | Riverfolk Company | Riverfolk | Teal | `#0E9AAE` | RC |
-| 7 | Underground Duchy | Underworld | Navy | `#2E2A8C` | UD |
-| 8 | Corvid Conspiracy | Underworld | Black-purple | `#7A3FB0` | CC |
-| 9 | Lord of the Hundreds | Marauders | Dark red | `#A8232B` | LH |
-| 10 | Keepers in Iron | Marauders | Silver | `#C6CBD2` | KI |
-| 11 | Vagabond II | Base (2nd Vagabond) | Sand | `#D9B382` | V2 |
+| # | Faction | Box | Color name | Hex | Glyph | Reach |
+|---|---|---|---|---|---|---|
+| 1 | Marquise de Cat | Base | Orange | `#E07B18` | MC | 10 |
+| 2 | Eyrie Dynasties | Base | Blue | `#3B7DD8` | ED | 7 |
+| 3 | Woodland Alliance | Base | Green | `#33965A` | WA | 3 |
+| 4 | Vagabond | Base | Charcoal grey | `#5A5A63` | VB | 5 |
+| 5 | Lizard Cult | Riverfolk | Yellow | `#E3C21A` | LC | 2 |
+| 6 | Riverfolk Company | Riverfolk | Teal | `#0E9AAE` | RC | 5 |
+| 7 | Underground Duchy | Underworld | Navy | `#2E2A8C` | UD | 8 |
+| 8 | Corvid Conspiracy | Underworld | Black-purple | `#7A3FB0` | CC | 3 |
+| 9 | Lord of the Hundreds | Marauders | Dark red | `#A8232B` | LH | 9 |
+| 10 | Keepers in Iron | Marauders | Silver | `#C6CBD2` | KI | 8 |
+| 11 | Vagabond (2) | Base (2nd Vagabond) | Sand | `#D9B382` | V2 | 5 |
+| 12 | Lilypad Diaspora | Homeland | Lily green | `#93C13F` † | LD | 7 |
+| 13 | Twilight Council | Homeland | Twilight magenta | `#BF3E86` † | TC | 4 |
+| 14 | Knaves of the Deepwood | Homeland | Deepwood brown | `#6B4227` † | KD | 4 |
 
-**R3.1** All 11 entries above must be selectable. Vagabond II exists so that a game with two
-Vagabonds can seat both; it is the only entry that duplicates a faction, and it must render
-as "Vagabond (2)".
+† **Unconfirmed colors.** The three Homeland factions' official player colors could not be
+found in any published source. The hexes above were chosen to be thematic, mutually distinct,
+distinct from the other eleven, and to clear the same 4.5:1 bar against their paired
+foreground. They are marked `UNCONFIRMED` in `js/factions.js` and are the only three values
+that should change when the official colors surface.
 
-**R3.2** Each faction may be assigned to at most one seat. Selecting an already-taken faction
-must be blocked (the tile is shown disabled with the seat number that holds it).
+**R3.1** All 14 entries above must be selectable. `Vagabond (2)` exists so that a game with
+two Vagabonds can seat both; it is the only entry that duplicates a faction, and it renders
+with that literal name.
 
-**R3.3** Seats may instead use a plain player name (mode `name`, free text, 1–16 characters,
-trimmed). A name-mode seat picks any color from the same 11-color palette; duplicate colors
-across seats are blocked.
+**R3.2** Every seat is a faction — there is no name-only seat and no color picker. Each
+faction may be assigned to at most one seat, and a seat's color, glyph and faction name all
+come from the faction.
 
-**R3.4** A game may mix faction seats and name seats freely.
+**R3.3** A seat may *additionally* carry a nickname: free text, 0–16 characters, trimmed,
+optional, and not required to be unique (the faction disambiguates two players with the same
+name). Where a seat is drawn, the nickname is the primary line and the faction name stays
+visible beneath it (setup rows, the play-screen seat band, the stats table); the seat colour
+and the 2-letter faction glyph are unchanged by a nickname, so the faction is identifiable at
+a glance everywhere. Announcements, the undo label and the "Next:" line use the nickname when
+there is one.
+
+**R3.4** Selecting a faction another seat already holds is **not** blocked: it **swaps** the
+two seats' factions (the edited seat takes the faction; the other seat takes whatever the
+edited seat held). A toast names both halves of the swap. In the picker a taken faction keeps
+its real colour and is marked with a diagonal strike plus a `SEAT n` pill — never desaturated,
+because a grey tile reads as "a grey faction" rather than "unavailable".
+
+**R3.8** Removing a seat requires no confirmation. The removed seat is pushed onto a stash
+with its faction and nickname intact; the next seat added pops the stash instead of allocating
+a blank seat, and a brand-new seat is minted only when the stash is empty. If the restored
+seat's faction was claimed while it was away, it keeps its nickname and takes the first free
+faction.
+
+**R3.9 (Reach)** Setup step 1 shows a live, always-visible inline readout of the table's total
+Reach — a persistent readout rather than a hover tooltip, because the app is built for a thumb
+on a phone where there is no hover. It shows the total, the recommended minimum for the player
+count, and the shortfall when the table is under it ("Reach 19 — 21 recommended for 4
+players"). The recommended minimums are: 2 players 17, 3 players 18, 4 players 21, 5 players
+25, 6 players 28. A shortfall is a **light** advisory: it colours the readout, it never
+disables Next and it is never a validation error. While any seat is still unset the readout
+reports a subtotal and does not warn. **Vagabond rule:** the first Vagabond in the game scores
+its full Reach of 5 and every further Vagabond scores 2. Both roster entries (`Vagabond` and
+`Vagabond (2)`) are Vagabonds, so it is order of appearance that decides — a table fielding
+only `Vagabond (2)` still has exactly one Vagabond and scores 5.
 
 ### 3.2 Color verification and required adjustments
 The palette was checked numerically. Findings and the resulting hard requirements:
 
 - **Text on a seat-colored surface.** Each color has a required foreground token, chosen as
-  the higher-contrast of ink `#101014` / white `#FFFFFF`. All 11 clear 4.5:1:
+  the higher-contrast of ink `#101014` / white `#FFFFFF`. All 14 clear 4.5:1:
   Marquise ink 6.34, Eyrie ink 4.62, Alliance ink 4.45, Vagabond white 6.82, Cult ink 10.85,
   Riverfolk ink 5.65, Duchy white 11.50, Corvid white 6.63, Hundreds white 7.14,
-  Keepers ink 11.64, Vagabond II ink 9.69.
+  Keepers ink 11.64, Vagabond (2) ink 9.69, Lilypad ink 9.1, Twilight white 4.9,
+  Knaves white 8.6.
   **R3.5** The implementation must store the paired foreground token with each color and use
   it; foreground must never be picked by CSS inheritance.
 
@@ -105,7 +144,9 @@ The palette was checked numerically. Findings and the resulting hard requirement
 - **Color-vision deficiency.** Simulated (Viénot) and measured with CIE76 ΔE, the closest
   pairs are: deuteranopia — Eyrie/Corvid ΔE 13, Alliance/Hundreds ΔE 17; protanopia —
   Duchy/Corvid ΔE 13, Alliance/Vagabond II ΔE 20; tritanopia — Cult/Vagabond II ΔE 6,
-  Marquise/Vagabond II ΔE 8. Eleven categorical colors cannot all be made CVD-safe.
+  Marquise/Vagabond II ΔE 8. Fourteen categorical colors cannot all be made CVD-safe — the
+  three Homeland hues were placed in the emptiest hue gaps (lime, magenta, dark brown) for
+  that reason.
   **R3.7 (load-bearing)** Color is never the sole carrier of seat identity. Every place a seat
   appears must also show at least one of: the faction/player name, or the 2-letter glyph from
   the table above. The turn-order strip uses glyphs, not bare dots.
@@ -190,7 +231,7 @@ expired state).
 ## 5. Screen flow
 
 ```
-IDLE (home) ──► SETUP wizard (4 steps) ──► PLAY ──► STATS
+IDLE (home) ──► SETUP wizard (3 steps) ──► PLAY ──► STATS
    ▲                                        │  ▲      │
    └───────────── New game ◄────────────────┴──┴──────┘
                                        (peek / end game)
@@ -203,20 +244,24 @@ Shown only when no saved game exists. Contents:
 - Nothing else. If a saved in-progress game exists, IDLE is skipped entirely and the app
   opens directly on PLAY (§10.4).
 
-### 5.2 SETUP — 4-step wizard
-A horizontal step indicator (1–4) at top; **Back** and **Next** at the bottom; **Next** is
-disabled until the step validates. Settings persist between steps so Back never loses data.
+### 5.2 SETUP — 3-step wizard
+A horizontal step indicator (1–3: Seats · Order · Timer) at top; **Back** and **Next** at the
+bottom; **Next** is disabled until the step validates. Settings persist between steps so Back
+never loses data. There is no first-player step: the first player is simply whoever sits at
+the top of the turn order from step 2.
 
 **Step 1 — Seats.**
-- Player-count stepper, 2–6, default 4. Decreasing the count drops the highest-numbered seats
-  (with a confirm if they were configured).
-- One row per seat. Each row: identity-mode segmented control (`Faction` / `Name`), the chosen
-  identity, and its color swatch.
-- Tapping a faction-mode row opens a full-screen grid of the 11 faction tiles (color +
-  name + glyph); taken factions are disabled and labeled with their seat number.
-- Tapping a name-mode row opens a text field (16 chars) plus the 11-swatch color grid; taken
-  colors are disabled.
-- Validation: every seat has a distinct identity and a distinct color.
+- Player-count stepper, 2–6, default 4. Decreasing the count needs no confirmation: the
+  dropped seat is stashed whole and the next increase restores it (R3.8).
+- One row per seat: the seat number, the faction swatch and glyph, the seat's label (nickname
+  over faction name when a nickname is set), and a **+ Name** button for the optional nickname.
+- Tapping the identity button opens a full-screen grid of the 14 faction tiles (colour + glyph
+  + name + reach). The seat's own faction is outlined; taken factions keep their colour and
+  are struck through with their `SEAT n` pill, and tapping one swaps the two seats (R3.4).
+- Tapping **+ Name** opens a single optional text field (16 chars). Clearing it removes the
+  nickname; the seat falls back to its faction name.
+- A live reach readout is pinned to the bottom of the step (R3.9).
+- Validation: every seat has a distinct faction. Reach never gates Next.
 
 **Step 2 — Turn order.**
 - The seats listed in current order, each row with a drag handle (long-press ≥200ms to lift,
@@ -226,13 +271,10 @@ disabled until the step validates. Settings persist between steps so Back never 
   in the desired sequence fills positions 1..N. A **Clear** button resets the ladder.
 - Validation: all N seats placed exactly once.
 
-**Step 3 — First player.**
-- The ordered list from step 2; tapping a row marks it as first player.
-- **Random first player** button (same RNG).
-- **R5.1** Choosing a first player *rotates* the order so that the chosen seat is position 1;
-  the cyclic sequence established in step 2 is preserved. It never reshuffles.
+**R5.1** The first player is position 1 of the step-2 order — there is no separate rotation
+step and no `firstUid` state. To change who starts, move that seat to the top (or shuffle).
 
-**Step 4 — Timer & alerts.**
+**Step 3 — Timer & alerts.**
 - Per-turn minutes (numeric input + −/+ steppers of 0.5, and quick chips 1 / 2 / 3 / 5 / 10).
 - **Cap banked time** switch (default off) + cap minutes field, revealed when on; the field is
   clamped to ≥ the allotment with an inline explanation.
@@ -252,8 +294,10 @@ Layout, top to bottom, in a single non-scrolling viewport (`100dvh`):
 2. **Turn-order strip**: N chips in order, each = seat color block + 2-letter glyph + `+M:SS`
    bank badge. The current seat's chip is enlarged and outlined; already-played chips in this
    round are dimmed to 60% opacity (still ≥3:1 against the background).
-3. **Seat band**: full-width band in the current seat's color, showing the faction/player name
-   at ≥28px in the paired foreground token.
+3. **Seat band**: full-width band in the current seat's color. The seat's label (the nickname
+   when there is one, otherwise the faction name) sits at ≥28px in the paired foreground
+   token; when a nickname is showing, the faction name sits under it as a smaller uppercase
+   line in the same band, so the faction is never lost (R3.3).
 4. **Timer numeral**: the dominant element. `font-size: clamp(72px, 26vw, 220px)`, weight 700,
    tabular figures, centered.
 5. **Composition sub-line** (§4.9), ≥16px, secondary color.
@@ -473,9 +517,11 @@ remaining time first crosses that threshold downward.
 - `rootTimer.settings.v1` — `{ schemaVersion, allotmentMinutes, bankCapEnabled, bankCapMinutes,
   warnSeconds, soundEnabled, vibrationEnabled, wakeLockEnabled, grantStepSeconds, theme }`
 - `rootTimer.game.v1` — `{ schemaVersion, phase, createdAt, round, currentIndex, runningSince,
-  turnCarryInMs, turnGrantedMs, warnFired, zeroFired, seats: [{ id, mode, factionId, name,
-  colorHex, bankMs, turns, totalUsedMs, zeroCount, grantedExtraMs, longestTurnMs,
+  turnCarryInMs, turnGrantedMs, warnFired, zeroFired, seats: [{ id, factionId, name, nickname,
+  glyph, colorHex, bankMs, turns, totalUsedMs, zeroCount, grantedExtraMs, longestTurnMs,
   longestTurnRound }], gameStartedAt, endedAt }`
+  A loaded seat whose `factionId` is not one of the 14 invalidates the whole save (it is a
+  relic of the pre-faction-only build), which is discarded per R10.5.
 
 **R10.2** The undo snapshot is **not** persisted. A reload is not a mis-tap; carrying an undo
 across a reload would let a reloaded page rewind to a state the table has moved past.
@@ -602,17 +648,27 @@ Each item is independently verifiable by a reviewer with a phone and a stopwatch
 1. Given a fresh browser with no stored data, when the app is opened, then the IDLE screen
    appears with a single primary **New game** button.
 2. Given setup step 1, when the player count is set to 2 and then to 6, then exactly that many
-   seat rows are shown, and Next is disabled until every seat has a distinct identity and color.
-3. Given setup step 1, when a faction is assigned to seat 1, then that faction tile is disabled
-   for all other seats and labeled with "Seat 1".
-4. Given the faction picker, then exactly 11 entries are offered — the 10 factions of §3.1 plus
-   "Vagabond (2)" — each rendering its name, its hex color from §3.1, and its 2-letter glyph.
+   seat rows are shown, no confirmation is asked on the way down, the seats that come back are
+   the ones that left (same faction, same nickname), and Next is disabled only while a seat
+   lacks a faction.
+3. Given setup step 1, when a faction is assigned to seat 1, then that tile keeps its colour in
+   every other seat's picker, is struck through, and is labelled "SEAT 1"; tapping it from
+   seat 3 swaps the two seats' factions and a toast names both.
+4. Given the faction picker, then exactly 14 entries are offered — the 10 factions of §3.1,
+   "Vagabond (2)", and the three Homeland factions — each rendering its name, its hex color
+   from §3.1, its 2-letter glyph and its reach.
 5. Given any seat color swatch in either light or dark theme, then it has a visible border and
    its label text contrasts at ≥4.5:1 against the swatch.
 6. Given setup step 2, when **Shuffle order** is tapped 20 times with 4 seats, then more than
    one distinct ordering is produced, and every ordering contains each seat exactly once.
-7. Given a turn order of A,B,C,D in step 2, when C is chosen as first player in step 3, then
-   the play order becomes C,D,A,B — the cyclic sequence is preserved, not reshuffled.
+7. Given a turn order of A,B,C,D in step 2, when the game starts, then A is the first player —
+   the top of the order is the first player and the wizard has three steps, not four.
+7a. Given four seats with reach 10, 7, 2 and 3, then the step-1 readout says "Reach 22" and
+   "21 recommended for 4 players"; swapping one for a reach-3 faction drops it below the
+   minimum, colours the readout and names the shortfall — and Next stays enabled throughout.
+7b. Given a seat with the nickname "Anthony" playing the Marquise de Cat, then the play screen
+   shows "Anthony" over "MARQUISE DE CAT" in orange, the strip chip still reads "MC", and the
+   stats row reads "Anthony" over "Marquise de Cat".
 8. Given an allotment of 3 minutes and a seat with an empty bank, when its turn starts, then the
    numeral reads `3:00` and the sub-line reads "3:00 allotment".
 9. Given a seat ends a turn with 1:50 remaining, when that seat's next turn starts, then the
