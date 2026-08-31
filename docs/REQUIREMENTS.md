@@ -250,6 +250,15 @@ bottom; **Next** is disabled until the step validates. Settings persist between 
 never loses data. There is no first-player step: the first player is simply whoever sits at
 the top of the turn order from step 2.
 
+**Step 1 — Seats and turn order (one screen).**
+Choosing factions and fixing the running order happen together, because at the table the
+order is rolled for BEFORE anyone drafts: a group that wants the app to pick the order needs
+that answer first. The seat list *is* the turn order — row 1 goes first — so there is no
+separate order array. Each row is dragged by its handle (which is also a button, so arrow
+keys reorder it for anyone not using a pointer), and **Shuffle order** randomizes in place.
+With only two steps left the progress rail was removed; the footer's Next/Start game says
+everything it did.
+
 **Step 1 — Seats.**
 - Player-count stepper, 2–6, default 4. Decreasing the count needs no confirmation: the
   dropped seat is stashed whole and the next increase restores it (R3.8).
@@ -263,7 +272,7 @@ the top of the turn order from step 2.
 - A live reach readout is pinned to the bottom of the step (R3.9).
 - Validation: every seat has a distinct faction. Reach never gates Next.
 
-**Step 2 — Turn order.**
+**(merged into step 1 — see above.)** ~~Step 2 — Turn order.~~
 - The seats listed in current order. Any part of a row is a drag target (the ↑/↓ buttons
   excepted, and they remain the keyboard- and screen-reader-accessible path — drag alone is
   not accessible). A mouse lifts a row immediately; a touch must rest ~160ms first, and any

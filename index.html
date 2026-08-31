@@ -82,37 +82,13 @@
   <!-- ══ IDLE ══════════════════════════════════════════════════════════════ -->
   <section id="screen-idle" class="screen screen--idle" aria-labelledby="idle-title">
     <div class="idle__body">
-      <div class="idle__top">
-        <div class="mark" aria-hidden="true">
-          <svg viewBox="0 0 64 64" width="76" height="76" focusable="false">
-            <circle cx="32" cy="32" r="27" fill="none" stroke="currentColor" stroke-width="3" opacity=".28"/>
-            <path d="M32 5a27 27 0 0 1 27 27" fill="none" stroke="currentColor"
-                  stroke-width="3" stroke-linecap="round"/>
-            <path d="M32 15v17l11 7" fill="none" stroke="currentColor" stroke-width="4"
-                  stroke-linecap="round" stroke-linejoin="round"/>
-            <circle cx="32" cy="32" r="3" fill="currentColor"/>
-          </svg>
-        </div>
-        <h1 id="idle-title" class="idle__title">Root<span class="idle__title-sub">Turn Timer</span></h1>
-        <p class="idle__blurb">
-          One clock per seat. Unused time banks and rolls into the next turn.
-        </p>
-      </div>
+      <h1 id="idle-title" class="idle__title">Root Timer</h1>
 
-      <ol class="how" aria-label="How it works">
-        <li class="how__step">
-          <span class="how__n" aria-hidden="true">1</span>
-          <span class="how__text"><b>Grant.</b> Every seat gets the same allotment each turn.</span>
-        </li>
-        <li class="how__step">
-          <span class="how__n" aria-hidden="true">2</span>
-          <span class="how__text"><b>Count down.</b> One giant button starts and ends the turn.</span>
-        </li>
-        <li class="how__step">
-          <span class="how__n" aria-hidden="true">3</span>
-          <span class="how__text"><b>Bank the rest.</b> Time you didn’t spend is yours next round.</span>
-        </li>
-      </ol>
+      <div class="boxes">
+        <h2 class="boxes__title" id="boxes-title">Expansions on the table</h2>
+        <p class="boxes__hint">Uncheck a box to keep its factions out of the draft.</p>
+        <ul id="box-list" class="boxes__list" aria-labelledby="boxes-title"></ul>
+      </div>
 
       <div id="idle-notice" class="notice notice--warn" role="status" hidden>
         <svg class="notice__icon" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false">
@@ -133,11 +109,6 @@
 
     <header class="setup__head">
       <h2 id="setup-heading" class="sr-only">Game setup</h2>
-      <ol id="setup-stepper" class="stepper" aria-label="Setup progress">
-        <li class="step-dot" data-step="1" aria-current="step"><span class="step-dot__n">1</span><span class="step-dot__label">Seats</span></li>
-        <li class="step-dot" data-step="2"><span class="step-dot__n">2</span><span class="step-dot__label">Order</span></li>
-        <li class="step-dot" data-step="3"><span class="step-dot__n">3</span><span class="step-dot__label">Timer</span></li>
-      </ol>
     </header>
 
     <div class="setup__body">
@@ -155,6 +126,15 @@
           </div>
         </div>
 
+        <p class="wizstep__hint">Whoever is at the top goes first. Drag a player by its handle,
+          or shuffle for a random order.</p>
+
+        <div class="btn-row">
+          <button type="button" id="btn-shuffle-order" class="btn btn--accent btn--wide">
+            <span aria-hidden="true">⤮</span> Shuffle order
+          </button>
+        </div>
+
         <ul id="seat-rows" class="seat-rows"></ul>
 
         <p id="step-1-validation" class="validation" role="status"></p>
@@ -163,25 +143,9 @@
              last in the step so the sticky bar never covers a real error. -->
       </section>
 
-      <!-- ── Step 2 · Turn order ── -->
-      <section id="setup-step-2" class="wizstep" aria-labelledby="step-2-title" hidden>
-        <h3 id="step-2-title" class="wizstep__title blob blob--banner"><svg class="blob-art" viewBox="0 0 280 56" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path class="blob-art__base" d="M2.00 1.98L18.24 1.78L34.47 1.30L50.71 2.84L66.94 1.78L83.18 2.04L99.41 2.16L115.65 1.64L131.88 2.64L148.12 2.21L164.35 1.83L180.59 1.81L196.82 2.16L213.06 1.39L229.29 2.36L245.53 -0.28L261.76 2.41L278.49 2.00L278.11 19.33L278.69 36.67L278.00 54.70L261.76 51.81L245.53 53.99L229.29 53.54L213.06 54.47L196.82 51.96L180.59 54.97L164.35 53.93L148.12 53.10L131.88 53.84L115.65 53.60L99.41 53.70L83.18 53.32L66.94 54.26L50.71 53.25L34.47 53.76L18.24 54.71L2.18 54.00L1.83 36.67L2.38 19.33Z"/><path class="blob-art__fill" d="M2.00 1.98L18.24 1.78L34.47 1.30L50.71 2.84L66.94 1.78L83.18 2.04L99.41 2.16L115.65 1.64L131.88 2.64L148.12 2.21L164.35 1.83L180.59 1.81L196.82 2.16L213.06 1.39L229.29 2.36L245.53 -0.28L261.76 2.41L278.49 2.00L278.11 19.33L278.69 36.67L278.00 54.70L261.76 51.81L245.53 53.99L229.29 53.54L213.06 54.47L196.82 51.96L180.59 54.97L164.35 53.93L148.12 53.10L131.88 53.84L115.65 53.60L99.41 53.70L83.18 53.32L66.94 54.26L50.71 53.25L34.47 53.76L18.24 54.71L2.18 54.00L1.83 36.67L2.38 19.33Z"/><g class="blob-art__grain"><ellipse class="blob-art__fleck" cx="220.5" cy="4.6" rx="1.04" ry="1.29" transform="rotate(141 220.5 4.6)"/><ellipse class="blob-art__fleck" cx="108.6" cy="45.0" rx="1.46" ry="1.14" transform="rotate(5 108.6 45.0)"/><ellipse class="blob-art__fleck" cx="139.4" cy="37.6" rx="0.72" ry="0.61" transform="rotate(131 139.4 37.6)"/><ellipse class="blob-art__fleck" cx="174.2" cy="5.6" rx="1.19" ry="1.05" transform="rotate(160 174.2 5.6)"/><ellipse class="blob-art__fleck" cx="190.3" cy="43.7" rx="1.14" ry="0.79" transform="rotate(160 190.3 43.7)"/><ellipse class="blob-art__fleck" cx="169.3" cy="44.4" rx="1.95" ry="0.69" transform="rotate(174 169.3 44.4)"/><ellipse class="blob-art__fleck" cx="144.7" cy="17.5" rx="1.86" ry="0.40" transform="rotate(89 144.7 17.5)"/></g><path class="blob-art__shade" d="M2.00 1.98L18.24 1.78L34.47 1.30L50.71 2.84L66.94 1.78L83.18 2.04L99.41 2.16L115.65 1.64L131.88 2.64L148.12 2.21L164.35 1.83L180.59 1.81L196.82 2.16L213.06 1.39L229.29 2.36L245.53 -0.28L261.76 2.41L278.49 2.00L278.11 19.33L278.69 36.67L278.00 54.70L261.76 51.81L245.53 53.99L229.29 53.54L213.06 54.47L196.82 51.96L180.59 54.97L164.35 53.93L148.12 53.10L131.88 53.84L115.65 53.60L99.41 53.70L83.18 53.32L66.94 54.26L50.71 53.25L34.47 53.76L18.24 54.71L2.18 54.00L1.83 36.67L2.38 19.33Z"/><path class="blob-art__ink" d="M2.00 1.98L18.24 1.78L34.47 1.30L50.71 2.84L66.94 1.78L83.18 2.04L99.41 2.16L115.65 1.64L131.88 2.64L148.12 2.21L164.35 1.83L180.59 1.81L196.82 2.16L213.06 1.39L229.29 2.36L245.53 -0.28L261.76 2.41L278.49 2.00L278.11 19.33L278.69 36.67L278.00 54.70L261.76 51.81L245.53 53.99L229.29 53.54L213.06 54.47L196.82 51.96L180.59 54.97L164.35 53.93L148.12 53.10L131.88 53.84L115.65 53.60L99.41 53.70L83.18 53.32L66.94 54.26L50.71 53.25L34.47 53.76L18.24 54.71L2.18 54.00L1.83 36.67L2.38 19.33Z"/></svg><span class="blob__text">Turn order</span></h3>
-        <p class="wizstep__hint">Whoever is at the top goes first. Drag a player, use the arrows, or shuffle.</p>
-
-        <div class="btn-row">
-          <button type="button" id="btn-shuffle-order" class="btn btn--accent btn--wide">
-            <span aria-hidden="true">⤮</span> Shuffle order
-          </button>
-        </div>
-
-        <ol id="order-list" class="order-list"></ol>
-
-        <p id="step-2-validation" class="validation" role="status"></p>
-      </section>
-
       <!-- ── Step 3 · Timer & alerts ── -->
-      <section id="setup-step-3" class="wizstep" aria-labelledby="step-3-title" hidden>
-        <h3 id="step-3-title" class="wizstep__title blob blob--banner"><svg class="blob-art" viewBox="0 0 280 56" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path class="blob-art__base" d="M2.00 1.98L18.24 1.78L34.47 1.30L50.71 2.84L66.94 1.78L83.18 2.04L99.41 2.16L115.65 1.64L131.88 2.64L148.12 2.21L164.35 1.83L180.59 1.81L196.82 2.16L213.06 1.39L229.29 2.36L245.53 -0.28L261.76 2.41L278.49 2.00L278.11 19.33L278.69 36.67L278.00 54.70L261.76 51.81L245.53 53.99L229.29 53.54L213.06 54.47L196.82 51.96L180.59 54.97L164.35 53.93L148.12 53.10L131.88 53.84L115.65 53.60L99.41 53.70L83.18 53.32L66.94 54.26L50.71 53.25L34.47 53.76L18.24 54.71L2.18 54.00L1.83 36.67L2.38 19.33Z"/><path class="blob-art__fill" d="M2.00 1.98L18.24 1.78L34.47 1.30L50.71 2.84L66.94 1.78L83.18 2.04L99.41 2.16L115.65 1.64L131.88 2.64L148.12 2.21L164.35 1.83L180.59 1.81L196.82 2.16L213.06 1.39L229.29 2.36L245.53 -0.28L261.76 2.41L278.49 2.00L278.11 19.33L278.69 36.67L278.00 54.70L261.76 51.81L245.53 53.99L229.29 53.54L213.06 54.47L196.82 51.96L180.59 54.97L164.35 53.93L148.12 53.10L131.88 53.84L115.65 53.60L99.41 53.70L83.18 53.32L66.94 54.26L50.71 53.25L34.47 53.76L18.24 54.71L2.18 54.00L1.83 36.67L2.38 19.33Z"/><g class="blob-art__grain"><ellipse class="blob-art__fleck" cx="220.5" cy="4.6" rx="1.04" ry="1.29" transform="rotate(141 220.5 4.6)"/><ellipse class="blob-art__fleck" cx="108.6" cy="45.0" rx="1.46" ry="1.14" transform="rotate(5 108.6 45.0)"/><ellipse class="blob-art__fleck" cx="139.4" cy="37.6" rx="0.72" ry="0.61" transform="rotate(131 139.4 37.6)"/><ellipse class="blob-art__fleck" cx="174.2" cy="5.6" rx="1.19" ry="1.05" transform="rotate(160 174.2 5.6)"/><ellipse class="blob-art__fleck" cx="190.3" cy="43.7" rx="1.14" ry="0.79" transform="rotate(160 190.3 43.7)"/><ellipse class="blob-art__fleck" cx="169.3" cy="44.4" rx="1.95" ry="0.69" transform="rotate(174 169.3 44.4)"/><ellipse class="blob-art__fleck" cx="144.7" cy="17.5" rx="1.86" ry="0.40" transform="rotate(89 144.7 17.5)"/></g><path class="blob-art__shade" d="M2.00 1.98L18.24 1.78L34.47 1.30L50.71 2.84L66.94 1.78L83.18 2.04L99.41 2.16L115.65 1.64L131.88 2.64L148.12 2.21L164.35 1.83L180.59 1.81L196.82 2.16L213.06 1.39L229.29 2.36L245.53 -0.28L261.76 2.41L278.49 2.00L278.11 19.33L278.69 36.67L278.00 54.70L261.76 51.81L245.53 53.99L229.29 53.54L213.06 54.47L196.82 51.96L180.59 54.97L164.35 53.93L148.12 53.10L131.88 53.84L115.65 53.60L99.41 53.70L83.18 53.32L66.94 54.26L50.71 53.25L34.47 53.76L18.24 54.71L2.18 54.00L1.83 36.67L2.38 19.33Z"/><path class="blob-art__ink" d="M2.00 1.98L18.24 1.78L34.47 1.30L50.71 2.84L66.94 1.78L83.18 2.04L99.41 2.16L115.65 1.64L131.88 2.64L148.12 2.21L164.35 1.83L180.59 1.81L196.82 2.16L213.06 1.39L229.29 2.36L245.53 -0.28L261.76 2.41L278.49 2.00L278.11 19.33L278.69 36.67L278.00 54.70L261.76 51.81L245.53 53.99L229.29 53.54L213.06 54.47L196.82 51.96L180.59 54.97L164.35 53.93L148.12 53.10L131.88 53.84L115.65 53.60L99.41 53.70L83.18 53.32L66.94 54.26L50.71 53.25L34.47 53.76L18.24 54.71L2.18 54.00L1.83 36.67L2.38 19.33Z"/></svg><span class="blob__text">Timer &amp; alerts</span></h3>
+      <section id="setup-step-2" class="wizstep" aria-labelledby="step-2-title" hidden>
+        <h3 id="step-2-title" class="wizstep__title blob blob--banner"><svg class="blob-art" viewBox="0 0 280 56" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path class="blob-art__base" d="M2.00 1.98L18.24 1.78L34.47 1.30L50.71 2.84L66.94 1.78L83.18 2.04L99.41 2.16L115.65 1.64L131.88 2.64L148.12 2.21L164.35 1.83L180.59 1.81L196.82 2.16L213.06 1.39L229.29 2.36L245.53 -0.28L261.76 2.41L278.49 2.00L278.11 19.33L278.69 36.67L278.00 54.70L261.76 51.81L245.53 53.99L229.29 53.54L213.06 54.47L196.82 51.96L180.59 54.97L164.35 53.93L148.12 53.10L131.88 53.84L115.65 53.60L99.41 53.70L83.18 53.32L66.94 54.26L50.71 53.25L34.47 53.76L18.24 54.71L2.18 54.00L1.83 36.67L2.38 19.33Z"/><path class="blob-art__fill" d="M2.00 1.98L18.24 1.78L34.47 1.30L50.71 2.84L66.94 1.78L83.18 2.04L99.41 2.16L115.65 1.64L131.88 2.64L148.12 2.21L164.35 1.83L180.59 1.81L196.82 2.16L213.06 1.39L229.29 2.36L245.53 -0.28L261.76 2.41L278.49 2.00L278.11 19.33L278.69 36.67L278.00 54.70L261.76 51.81L245.53 53.99L229.29 53.54L213.06 54.47L196.82 51.96L180.59 54.97L164.35 53.93L148.12 53.10L131.88 53.84L115.65 53.60L99.41 53.70L83.18 53.32L66.94 54.26L50.71 53.25L34.47 53.76L18.24 54.71L2.18 54.00L1.83 36.67L2.38 19.33Z"/><g class="blob-art__grain"><ellipse class="blob-art__fleck" cx="220.5" cy="4.6" rx="1.04" ry="1.29" transform="rotate(141 220.5 4.6)"/><ellipse class="blob-art__fleck" cx="108.6" cy="45.0" rx="1.46" ry="1.14" transform="rotate(5 108.6 45.0)"/><ellipse class="blob-art__fleck" cx="139.4" cy="37.6" rx="0.72" ry="0.61" transform="rotate(131 139.4 37.6)"/><ellipse class="blob-art__fleck" cx="174.2" cy="5.6" rx="1.19" ry="1.05" transform="rotate(160 174.2 5.6)"/><ellipse class="blob-art__fleck" cx="190.3" cy="43.7" rx="1.14" ry="0.79" transform="rotate(160 190.3 43.7)"/><ellipse class="blob-art__fleck" cx="169.3" cy="44.4" rx="1.95" ry="0.69" transform="rotate(174 169.3 44.4)"/><ellipse class="blob-art__fleck" cx="144.7" cy="17.5" rx="1.86" ry="0.40" transform="rotate(89 144.7 17.5)"/></g><path class="blob-art__shade" d="M2.00 1.98L18.24 1.78L34.47 1.30L50.71 2.84L66.94 1.78L83.18 2.04L99.41 2.16L115.65 1.64L131.88 2.64L148.12 2.21L164.35 1.83L180.59 1.81L196.82 2.16L213.06 1.39L229.29 2.36L245.53 -0.28L261.76 2.41L278.49 2.00L278.11 19.33L278.69 36.67L278.00 54.70L261.76 51.81L245.53 53.99L229.29 53.54L213.06 54.47L196.82 51.96L180.59 54.97L164.35 53.93L148.12 53.10L131.88 53.84L115.65 53.60L99.41 53.70L83.18 53.32L66.94 54.26L50.71 53.25L34.47 53.76L18.24 54.71L2.18 54.00L1.83 36.67L2.38 19.33Z"/><path class="blob-art__ink" d="M2.00 1.98L18.24 1.78L34.47 1.30L50.71 2.84L66.94 1.78L83.18 2.04L99.41 2.16L115.65 1.64L131.88 2.64L148.12 2.21L164.35 1.83L180.59 1.81L196.82 2.16L213.06 1.39L229.29 2.36L245.53 -0.28L261.76 2.41L278.49 2.00L278.11 19.33L278.69 36.67L278.00 54.70L261.76 51.81L245.53 53.99L229.29 53.54L213.06 54.47L196.82 51.96L180.59 54.97L164.35 53.93L148.12 53.10L131.88 53.84L115.65 53.60L99.41 53.70L83.18 53.32L66.94 54.26L50.71 53.25L34.47 53.76L18.24 54.71L2.18 54.00L1.83 36.67L2.38 19.33Z"/></svg><span class="blob__text">Timer &amp; alerts</span></h3>
 
         <div class="field">
           <label class="field__label" for="allotment-input">Minutes per turn</label>
@@ -535,7 +499,10 @@
 
 <template id="tpl-seat-row">
   <li class="seat-row" data-seat-index="0">
-    <span class="seat-row__num">1</span>
+    <button type="button" class="seat-row__handle" aria-label="Move this player; use the arrow keys to reorder">
+      <span class="seat-row__num">1</span>
+      <span class="seat-row__grip" aria-hidden="true">⠿</span>
+    </button>
     <button type="button" class="seat-row__identity-btn">
       <span class="seat-row__swatch" style="--seat-color:#5A5A63;--seat-fg:#FFFFFF;">
         <span class="seat-row__glyph">··</span>
@@ -550,6 +517,18 @@
   </li>
 </template>
 
+<template id="tpl-box-row">
+  <li class="box-row">
+    <label class="box-row__label">
+      <input type="checkbox" class="box-row__check" checked>
+      <span class="box-row__text">
+        <span class="box-row__name">Base game</span>
+        <span class="box-row__count">5 factions</span>
+      </span>
+    </label>
+  </li>
+</template>
+
 <template id="tpl-faction-tile">
   <button type="button" class="faction-tile" data-faction-id="1" data-taken="false" aria-disabled="false"
           style="--seat-color:#E07B18;--seat-fg:#101014;">
@@ -561,19 +540,6 @@
     <span class="faction-tile__name">Marquise de Cat</span>
     <span class="faction-tile__taken">SEAT 1</span>
   </button>
-</template>
-
-<template id="tpl-order-row">
-  <li class="order-row" data-seat-id="s1">
-    <span class="order-row__handle" aria-hidden="true">⠿</span>
-    <span class="order-row__pos">1</span>
-    <span class="order-row__glyph" style="--seat-color:#E07B18;--seat-fg:#101014;">MC</span>
-    <span class="order-row__name">Marquise de Cat</span>
-    <span class="order-row__moves">
-      <button type="button" class="btn-order-up btn btn--icon" aria-label="Move up">↑</button>
-      <button type="button" class="btn-order-down btn btn--icon" aria-label="Move down">↓</button>
-    </span>
-  </li>
 </template>
 
 <template id="tpl-seat-chip">

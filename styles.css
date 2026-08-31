@@ -298,8 +298,6 @@ body {
   letter-spacing: 0;
 }
 
-.idle__title-sub,
-.step-dot,
 #round-pill,
 #state-pill,
 #btn-primary,
@@ -337,20 +335,13 @@ input[type="checkbox"],
 }
 
 
-button, .seat-chip, #timer, .step-dot, #seat-band, #btn-primary,
-/* Order rows are draggable surfaces, so a press must lift the row rather than
-   start a text selection across the faction names. */
-.order-row {
+button,
+.seat-chip,
+#timer,
+#seat-band,
+#btn-primary {
   -webkit-user-select: none;
   user-select: none;
-}
-/* Belt and braces while a drag is live: a pointer that leaves the list mid-drag
-   must not start selecting the rest of the step. */
-.order-list[data-dragging="true"],
-.order-list[data-dragging="true"] * {
-  -webkit-user-select: none;
-  user-select: none;
-  -webkit-touch-callout: none;
 }
 
 :focus { outline: none; }
@@ -501,26 +492,6 @@ button, .seat-chip, #timer, .step-dot, #seat-band, #btn-primary,
   text-align: center;
 }
 
-.stepper-ctl {
-  display: flex;
-  align-items: center;
-  gap: var(--gap);
-  background: var(--surface-2);
-  border-radius: var(--radius);
-  padding: var(--s1);
-}
-.stepper-ctl--wide { width: 100%; }
-.stepper-ctl--wide .input--num { flex: 1 1 auto; width: auto; }
-.stepper-ctl .btn--icon { background: var(--surface); }
-.stepper-ctl__value {
-  min-width: 56px;
-  text-align: center;
-  font-family: var(--font-num);
-  font-variant-numeric: tabular-nums;
-  font-size: 1.375rem;
-  font-weight: 700;
-}
-
 .chips { display: flex; flex-wrap: wrap; gap: var(--gap); margin-top: var(--s2); }
 .chip {
   min-height: var(--tap);
@@ -612,8 +583,7 @@ button, .seat-chip, #timer, .step-dot, #seat-band, #btn-primary,
 #seat-band,
 .faction-tile,
 .seat-row__swatch,
-.stats-row__swatch,
-.order-row__glyph {
+.stats-row__swatch {
   background: var(--seat-color);
   color: var(--seat-fg);
   border: 2px solid var(--edge);
@@ -649,48 +619,12 @@ button, .seat-chip, #timer, .step-dot, #seat-band, #btn-primary,
   text-align: center;
   gap: var(--s3);
 }
-.mark { color: var(--accent); }
 .idle__title {
   font-size: clamp(2.75rem, 14vw, 4rem);
   font-weight: 700;
   letter-spacing: 0;
   line-height: 1;
 }
-.idle__title-sub {
-  display: block;
-  margin-top: 12px;
-  font-size: clamp(1rem, 4.4vw, 1.1875rem);
-  font-weight: 700;
-  letter-spacing: .16em;
-  /* Small caps carry width of their own, so the sans's .24em is far too open. */
-  color: var(--text-dim);
-}
-.idle__blurb {
-  max-width: 32ch;
-  color: var(--text-dim);
-  font-size: var(--fs-md);
-}
-
-.how {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s3);
-  padding: var(--s4);
-  background: var(--surface);
-  border: 1px solid var(--hairline);
-  border-radius: var(--radius-lg);
-}
-.how__step { display: flex; align-items: baseline; gap: var(--s3); }
-.how__n {
-  flex: 0 0 auto;
-  width: 22px;
-  font-family: var(--font-num);
-  font-size: var(--fs-sm);
-  font-weight: 800;
-  color: var(--accent);
-}
-.how__text { font-size: var(--fs-sm); color: var(--text-dim); }
-.how__text b { color: var(--text); font-weight: 700; }
 
 .idle__actions { flex: 0 0 auto; padding-top: var(--s4); }
 
@@ -714,38 +648,6 @@ button, .seat-chip, #timer, .step-dot, #seat-band, #btn-primary,
   background: var(--bg);
   border-bottom: 1px solid var(--hairline);
 }
-.stepper {
-  display: flex;
-  gap: 6px;
-  max-width: var(--col);
-  margin-inline: auto;
-}
-.step-dot {
-  flex: 1 1 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--s1);
-  padding-top: var(--s2);
-  border-top: 4px solid var(--hairline);
-  font-size: var(--fs-label);
-  font-weight: 700;
-  letter-spacing: .05em;
-  color: var(--text-dim);
-}
-.step-dot[data-state="done"] { border-top-color: var(--accent); opacity: .8; }
-.step-dot[aria-current="step"] { border-top-color: var(--accent); color: var(--text); }
-.step-dot__n {
-  display: inline-flex; align-items: center; justify-content: center;
-  width: 22px; height: 22px;
-  border-radius: 50%;
-  background: var(--surface-2);
-  /* The rail's step number is a figure, not a label: mono, full height. */
-  font-family: var(--font-num);
-  font-variant-caps: normal;
-  font-size: var(--fs-eyebrow);
-}
-.step-dot[aria-current="step"] .step-dot__n { background: var(--accent); color: var(--accent-fg); }
 
 .setup__body {
   flex: 1 1 auto;
@@ -778,7 +680,10 @@ button, .seat-chip, #timer, .step-dot, #seat-band, #btn-primary,
 .seat-rows { display: flex; flex-direction: column; gap: var(--gap); margin-top: var(--s4); }
 .seat-row {
   display: grid;
-  grid-template-columns: 18px minmax(0, 1fr) auto;
+  /* The first column holds the drag handle, which is a 44px tap target. It was
+     still sized for the bare seat number it replaced, so the handle overflowed
+     its track and sat on top of the faction button. */
+  grid-template-columns: var(--tap) minmax(0, 1fr) auto;
   grid-template-areas: "num ident mode";
   align-items: center;
   /* Tightened from 8/10 to 6/8: the wider faces need the horizontal room to
@@ -851,87 +756,6 @@ button, .seat-chip, #timer, .step-dot, #seat-band, #btn-primary,
   hyphens: none;
 }
 .seat-row__chev { color: var(--text-dim); font-size: 1.25rem; }
-
-/* Step 2 — order */
-.order-list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--gap);
-  margin-top: var(--s4);
-}
-.order-row {
-  display: flex;
-  align-items: center;
-  gap: var(--gap);
-  padding: 6px var(--gap);
-  background: var(--surface);
-  border: 1.5px solid var(--hairline);
-  border-radius: var(--radius-lg);
-  cursor: grab;
-  /* Rows are moved by transform, never by reflow, so a reorder can be
-     interpolated. The transition is what every displaced row rides; the row
-     under the finger has it switched off and is driven by the pointer. */
-  transition: transform 200ms cubic-bezier(.2, .7, .3, 1),
-              box-shadow 160ms ease,
-              border-color 160ms ease;
-  will-change: transform;
-  touch-action: manipulation;
-}
-/* While a drag is live the whole list stops interpreting touch as scrolling. */
-.order-list[data-dragging="true"] { touch-action: none; }
-.order-list[data-dragging="true"] .order-row { cursor: grabbing; }
-.order-row.is-dragging {
-  /* Driven frame-by-frame from the pointer: no transition, or it would lag. */
-  transition: box-shadow 160ms ease, border-color 160ms ease;
-  position: relative;
-  z-index: 3;
-  cursor: grabbing;
-  border-color: var(--accent);
-  box-shadow: 0 10px 22px -8px rgb(0 0 0 / .45), 0 0 0 1px var(--accent) inset;
-}
-/* The settle at the end of a drag: same easing as a displaced row. */
-.order-row.is-settling {
-  transition: transform 200ms cubic-bezier(.2, .7, .3, 1),
-              box-shadow 160ms ease,
-              border-color 160ms ease;
-}
-.order-row__handle {
-  width: 22px;
-  text-align: center;
-  color: var(--text-dim);
-  font-size: 1.25rem;
-  cursor: grab;
-  touch-action: none;
-}
-.order-row__pos {
-  width: 14px;
-  font-family: var(--font-num);
-  font-size: var(--fs-sm);
-  font-weight: 700;
-  color: var(--text-dim);
-}
-.order-row__glyph {
-  display: inline-flex; align-items: center; justify-content: center;
-  flex: 0 0 auto;
-  width: 38px; height: 38px;
-  border-radius: var(--radius);
-  font-family: var(--font-num);
-  font-size: var(--fs-sm);
-  font-weight: 800;
-}
-.order-row__name {
-  flex: 1 1 auto;
-  min-width: 0;
-  font-size: var(--fs-sm);
-  font-weight: 600;
-  line-height: 1.25;
-  overflow-wrap: break-word;
-  word-break: normal;
-  hyphens: none;
-}
-/* Stacked 44×22 arrows: two full-width targets in one 44px column, so the
-   name keeps the horizontal space (MN4). */
-.order-row__moves { display: flex; flex-direction: column; gap: 2px; flex: 0 0 auto; }
 .btn-order-up, .btn-order-down {
   background: var(--surface-2);
   border-color: transparent;
@@ -940,7 +764,6 @@ button, .seat-chip, #timer, .step-dot, #seat-band, #btn-primary,
   min-height: 26px;
   font-size: var(--fs-md);
 }
-.order-row__moves { padding-block: 2px; }
 
 /* ── 9. Overlays: faction picker + name editor ───────────────────────────── */
 .overlay {
@@ -991,7 +814,11 @@ button, .seat-chip, #timer, .step-dot, #seat-band, #btn-primary,
   overflow-y: auto;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(148px, 1fr));
-  grid-auto-rows: 1fr;
+  /* `1fr` rows divided the container's height between however many rows there
+     were, so a short roster stretched every tile into a tall slab. Content-sized
+     rows keep a tile the same shape whether there are four of them or fourteen;
+     `.faction-tile`'s own min-height sets the floor. */
+  grid-auto-rows: auto;
   gap: 10px;
   padding: var(--s4) calc(var(--safe-right) + var(--s4))
            calc(var(--safe-bottom) + var(--s5)) calc(var(--safe-left) + var(--s4));
@@ -2317,4 +2144,129 @@ button, .seat-chip, #timer, .step-dot, #seat-band, #btn-primary,
   border-radius: 7px;
   box-shadow: inset 0 0 0 1.5px var(--seat-fg);
 }
-.order-row__glyph.has-head { border-radius: 7px; }
+
+
+/* ══════════════════════════════════════════════════════════════════════════
+   20. ENTRY SCREEN — expansion checklist
+   The title and the boxes you own, and nothing else. Which boxes are on the
+   table decides which factions the draft offers, so this is the first real
+   choice of the evening rather than a settings panel.
+   ══════════════════════════════════════════════════════════════════════════ */
+.idle__title {
+  font-family: var(--font-title);
+  font-size: clamp(2.5rem, 12vw, 3.75rem);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0;
+  text-align: center;
+  margin-bottom: var(--s5);
+}
+.boxes { width: 100%; max-width: var(--col); margin: 0 auto; }
+.boxes__title {
+  font-family: var(--font-header);
+  font-size: var(--fs-label);
+  font-variant-caps: all-small-caps;
+  letter-spacing: .06em;
+  font-weight: 700;
+  color: var(--text-dim);
+}
+.boxes__hint { margin-top: 2px; color: var(--text-dim); font-size: var(--fs-sm); }
+.boxes__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+  margin-top: var(--s4);
+  list-style: none;
+}
+.box-row__label {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  min-height: var(--tap);
+  padding: 8px var(--gap);
+  background: var(--surface);
+  border: 1.5px solid var(--hairline);
+  border-radius: var(--radius-lg);
+  cursor: pointer;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.box-row__label:active { background: var(--surface-2); }
+.box-row__check {
+  /* A plain native checkbox, deliberately: the `.switch` pill used elsewhere is
+     laid out for the settings rows and collided with this label. */
+  flex: 0 0 auto;
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.box-row__check:disabled { cursor: not-allowed; }
+.box-row__text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.box-row__name { font-weight: 700; font-size: var(--fs-md, 1rem); }
+.box-row__count {
+  font-family: var(--font-num);
+  font-size: var(--fs-eyebrow);
+  color: var(--text-dim);
+}
+/* An unchecked box reads as off without hiding what it is. */
+.box-row:has(.box-row__check:not(:checked)) .box-row__label { opacity: .55; }
+
+
+/* ══════════════════════════════════════════════════════════════════════════
+   21. SEATS = TURN ORDER
+   Choosing factions and setting the running order are the same screen now,
+   because at the table you roll for order before anyone drafts. The seat list
+   IS the order: row 1 goes first.
+   ══════════════════════════════════════════════════════════════════════════ */
+.seat-row__handle {
+  grid-area: num;
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  /* A full 44px square: it is the drag grip AND the keyboard reorder control,
+     so it has to be a real tap target, not a decorative column. */
+  width: var(--tap);
+  min-height: var(--tap);
+  padding: 0;
+  background: none;
+  border: 0;
+  color: var(--text-dim);
+  cursor: grab;
+  touch-action: none;          /* the row is dragged from here, not scrolled */
+  -webkit-user-select: none;
+  user-select: none;
+}
+.seat-row__handle .seat-row__num {
+  font-family: var(--font-num);
+  font-size: var(--fs-sm);
+  font-weight: 800;
+  color: var(--text);
+  line-height: 1;
+}
+.seat-row__grip { font-size: 13px; line-height: 1; opacity: .55; }
+.seat-rows[data-dragging="true"] { touch-action: none; }
+.seat-rows[data-dragging="true"] .seat-row__handle { cursor: grabbing; }
+/* Same motion the order list used: the lifted row tracks the pointer, the rows
+   it displaces glide. */
+.seat-row {
+  transition: transform 200ms cubic-bezier(.2, .7, .3, 1),
+              box-shadow 160ms ease,
+              border-color 160ms ease;
+  will-change: transform;
+}
+.seat-row.is-dragging {
+  transition: box-shadow 160ms ease, border-color 160ms ease;
+  position: relative;
+  z-index: 3;
+  border-color: var(--accent);
+  box-shadow: 0 10px 22px -8px rgb(0 0 0 / .45), 0 0 0 1px var(--accent) inset;
+}
+.seat-row.is-settling {
+  transition: transform 200ms cubic-bezier(.2, .7, .3, 1),
+              box-shadow 160ms ease,
+              border-color 160ms ease;
+}

@@ -18,6 +18,9 @@ export const KEY_SETTINGS = 'rootTimer.settings.v1';
 /** Key holding the single most recent game. */
 export const KEY_GAME = 'rootTimer.game.v1';
 
+/** Which expansion boxes are on the table. */
+export const KEY_BOXES = 'rootTimer.boxes.v1';
+
 /**
  * @typedef {'ok'|'empty'|'corrupt'|'version'|'unavailable'} LoadStatus
  */
@@ -221,6 +224,37 @@ export function clearGame() {
     if (store === null) return false;
     store.removeItem(KEY_GAME);
     return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Which expansion boxes the table owns. Absent, unreadable or empty all mean
+ * "everything", because a first run must offer the whole roster.
+ *
+ * @returns {string[]|null} Box names, or `null` for "not set — use them all".
+ */
+export function loadBoxes() {
+  const raw = readRaw(KEY_BOXES);
+  if (raw === null) return null;
+  try {
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return null;
+    const names = parsed.filter((n) => typeof n === 'string' && n.length > 0);
+    return names.length > 0 ? names : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * @param {string[]} names
+ * @returns {boolean} `false` when the write failed; the caller carries on.
+ */
+export function saveBoxes(names) {
+  try {
+    return writeRaw(KEY_BOXES, JSON.stringify(Array.from(names)));
   } catch {
     return false;
   }

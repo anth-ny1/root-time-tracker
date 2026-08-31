@@ -603,17 +603,25 @@ describe('setup helpers', () => {
     assert.equal(withFactory.seats[2].uid, 'new');
   });
 
-  it('seatCount: a restored seat whose faction was taken keeps its nickname', () => {
+  it('seatCount: a restored seat whose faction was taken comes back unset', () => {
+    // No faction is ever assigned to a seat nobody chose for. A clash clears
+    // the seat instead, so it reads "Choose…" and step 1 keeps blocking.
     const stashed = { uid: 'x', factionId: 3, nickname: 'Priya' };
     const seats = [
       { uid: 'a', factionId: 1, nickname: '' },
       { uid: 'b', factionId: 3, nickname: '' }
     ];
     const up = E.changeSeatRoster({ seats, removed: [stashed], delta: 1 });
-    assert.equal(up.seats[2].nickname, 'Priya');
-    assert.equal(up.seats[2].factionId, 2, 'given the first faction nobody holds');
-    assert.notEqual(up.seats[2].factionId, 3);
+    assert.equal(up.seats[2].nickname, 'Priya', 'the nickname survives the clash');
+    assert.equal(up.seats[2].factionId, null, 'cleared, not reassigned');
     assert.equal(stashed.factionId, 3, 'the stashed spec itself is not mutated');
+  });
+
+  it('seatCount: a restored seat with no faction stays unset', () => {
+    const stashed = { uid: 'x', factionId: null, nickname: '' };
+    const seats = [{ uid: 'a', factionId: 1, nickname: '' }, { uid: 'b', factionId: 2, nickname: '' }];
+    const up = E.changeSeatRoster({ seats, removed: [stashed], delta: 1 });
+    assert.equal(up.seats[2].factionId, null, 'never auto-filled on the way back in');
   });
 
   it('seatCount: the 2–6 range is respected and a no-op reports changed:false', () => {

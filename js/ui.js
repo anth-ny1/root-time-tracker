@@ -133,7 +133,7 @@ function empty(node) {
 export function initUi() {
   cache.clear();
   badgeNodes = new Map();
-  for (const id of ['seat-rows', 'faction-grid', 'order-list',
+  for (const id of ['seat-rows', 'faction-grid', 'box-list',
     'turn-strip', 'stats-tbody']) {
     empty(el(id));
   }
@@ -836,27 +836,26 @@ export function specDisplay(spec) {
   };
 }
 
+/** The last step of the wizard; its footer says "Start game" instead of "Next". */
+const LAST_STEP = 2;
+
 /**
- * Which wizard step is visible, plus the stepper dots and the footer buttons.
- * @param {number} step 1–3.
+ * Which wizard step is visible, and which footer button goes with it.
+ * @param {number} step 1 or 2.
  * @returns {void}
  */
 function renderStepChrome(step) {
-  for (let i = 1; i <= 3; i += 1) {
+  // Two steps and no progress rail: showing "1 of 2" costs a row of chrome and
+  // tells the reader nothing the Next button does not.
+  for (let i = 1; i <= LAST_STEP; i += 1) {
     setHidden(el(`setup-step-${i}`), i !== step);
   }
-  const dots = document.querySelectorAll('#setup-stepper .step-dot');
-  dots.forEach((dot) => {
-    const n = Number(dot.getAttribute('data-step'));
-    if (n === step) dot.setAttribute('aria-current', 'step');
-    else dot.removeAttribute('aria-current');
-    dot.dataset.state = n < step ? 'done' : (n === step ? 'current' : 'todo');
-  });
-  setHidden(el('btn-setup-next'), step === 3);
-  setHidden(el('btn-start-game'), step !== 3);
-  // Target the label span, never the button: the button also holds its
-  // stone art, and setText on the button would delete it.
-  setText(el('btn-setup-back').querySelector('.blob__text'), step === 1 ? 'Cancel' : 'Back');
+  setHidden(el('btn-setup-next'), step === LAST_STEP);
+  setHidden(el('btn-start-game'), step !== LAST_STEP);
+  // On step 1 there is nothing to go back to, so the same button leaves setup.
+  // Target the label span: the button also holds its stone art.
+  const back = el('btn-setup-back');
+  if (back) setText(back.querySelector('.blob__text') || back, step === 1 ? 'Cancel' : 'Back');
 }
 
 /**
@@ -905,7 +904,10 @@ function renderReach(setup) {
 function renderStep1(setup) {
   setText(el('seat-count-value'), String(setup.seats.length));
   setDisabled(el('btn-seat-count-dec'), setup.seats.length <= 2);
-  setDisabled(el('btn-seat-count-inc'), setup.seats.length >= 6);
+  // The cap is the smaller of MAX_SEATS and the factions the enabled boxes
+  // bring, so + greys out when the roster runs out rather than failing on tap.
+  setDisabled(el('btn-seat-count-inc'),
+    setup.seats.length >= (typeof setup.maxSeats === 'number' ? setup.maxSeats : 6));
 
   const list = el('seat-rows');
   empty(list);
@@ -914,6 +916,13 @@ function renderStep1(setup) {
     if (!row || !list) return;
     const view = specDisplay(spec);
     row.dataset.seatIndex = String(index);
+    row.dataset.seatUid = spec.uid;
+    const handle = row.querySelector('.seat-row__handle');
+    if (handle) {
+      setText(handle.querySelector('.seat-row__num'), String(index + 1));
+      handle.setAttribute('aria-label',
+        `Position ${index + 1}, ${view.label}. Drag, or use the arrow keys to reorder.`);
+    }
     setText(row.querySelector('.seat-row__num'), String(index + 1));
     paint(row.querySelector('.seat-row__swatch'), view.colorHex, view.fgHex);
     paintGlyph(row.querySelector('.seat-row__glyph'), view.factionId, view.glyph);
@@ -941,42 +950,11 @@ function renderStep1(setup) {
 }
 
 /**
- * Step 2 — the turn order list.
+ * Step 2 — timer and alerts. Inputs the user is typing in are left alone.
  * @param {any} setup
  * @returns {void}
  */
 function renderStep2(setup) {
-  const ordered = setup.order.map((uid) => setup.seats.find((s) => s.uid === uid)).filter(Boolean);
-
-  const list = el('order-list');
-  empty(list);
-  ordered.forEach((spec, index) => {
-    const row = clone('tpl-order-row');
-    if (!row || !list) return;
-    const view = specDisplay(spec);
-    row.dataset.seatId = spec.uid;
-    setText(row.querySelector('.order-row__pos'), String(index + 1));
-    const glyph = row.querySelector('.order-row__glyph');
-    paint(glyph, view.colorHex, view.fgHex);
-    paintGlyph(glyph, view.factionId, view.glyph);
-    setText(row.querySelector('.order-row__name'), view.label);
-    const up = row.querySelector('.btn-order-up');
-    const down = row.querySelector('.btn-order-down');
-    setDisabled(up, index === 0);
-    setDisabled(down, index === ordered.length - 1);
-    setAttr(up, 'aria-label', `Move ${view.label} up`);
-    setAttr(down, 'aria-label', `Move ${view.label} down`);
-    list.appendChild(row);
-  });
-
-}
-
-/**
- * Step 3 — timer and alerts. Inputs the user is typing in are left alone.
- * @param {any} setup
- * @returns {void}
- */
-function renderStep3(setup) {
   const s = setup.draft;
   setValue(el('allotment-input'), String(s.allotmentMinutes));
   document.querySelectorAll('#allotment-chips .chip').forEach((chip) => {
@@ -1015,10 +993,10 @@ function renderStep3(setup) {
  */
 export function captureOrderRects() {
   const rects = new Map();
-  const list = el('order-list');
+  const list = el('seat-rows');
   if (!list) return rects;
-  for (const row of list.querySelectorAll('.order-row')) {
-    rects.set(row.dataset.seatId, row.getBoundingClientRect().top);
+  for (const row of list.querySelectorAll('.seat-row')) {
+    rects.set(row.dataset.seatUid, row.getBoundingClientRect().top);
   }
   return rects;
 }
@@ -1034,11 +1012,11 @@ export function captureOrderRects() {
  * @returns {void}
  */
 export function playOrderTransition(before, skipUid) {
-  const list = el('order-list');
+  const list = el('seat-rows');
   if (!list || !before || before.size === 0) return;
   const moved = [];
-  for (const row of list.querySelectorAll('.order-row')) {
-    const uid = row.dataset.seatId;
+  for (const row of list.querySelectorAll('.seat-row')) {
+    const uid = row.dataset.seatUid;
     if (uid === skipUid) continue;
     const was = before.get(uid);
     if (was == null) continue;
@@ -1058,10 +1036,50 @@ export function playOrderTransition(before, skipUid) {
   }
 }
 
+/** Human labels for the physical boxes, keyed by the `box` field in factions.js. */
+const BOX_LABELS = {
+  Base: 'Base game',
+  Riverfolk: 'Riverfolk Expansion',
+  Underworld: 'Underworld Expansion',
+  Marauders: 'Marauder Expansion',
+  Homeland: 'Homeland Expansion'
+};
+
+/**
+ * The expansion checklist on the entry screen.
+ *
+ * @param {{name:string, count:number}[]} boxes In roster order.
+ * @param {Set<string>} enabled
+ * @returns {void}
+ */
+export function renderBoxes(boxes, enabled) {
+  const list = el('box-list');
+  if (!list) return;
+  empty(list);
+  // Every row here is optional: the base game is not listed, because there is
+  // no game without it, and it is always in the enabled set.
+  for (const box of boxes) {
+    const row = clone('tpl-box-row');
+    if (!row) break;
+    const check = row.querySelector('.box-row__check');
+    const on = enabled.has(box.name);
+    // clone() hands back the <li> itself, not a wrapper around it.
+    row.dataset.box = box.name;
+    check.checked = on;
+    check.value = box.name;
+    setText(row.querySelector('.box-row__name'), BOX_LABELS[box.name] || box.name);
+    setText(row.querySelector('.box-row__count'),
+      `${box.count} faction${box.count === 1 ? '' : 's'}`);
+    check.setAttribute('aria-label',
+      `${BOX_LABELS[box.name] || box.name}, ${box.count} factions`);
+    list.appendChild(row);
+  }
+}
+
 /**
  * Paint the whole wizard.
  * @param {any} setup The `viewState.setup` struct.
- * @param {{step1:string[], step2:string, step3:Record<string,string>}} validation
+ * @param {{step1:string[], step2:Record<string,string>}} validation
  * @returns {void}
  */
 export function renderSetup(setup, validation) {
@@ -1072,17 +1090,13 @@ export function renderSetup(setup, validation) {
   setHidden(el('reach-readout'), setup.step !== 1);
   if (setup.step === 1) renderStep1(setup);
   if (setup.step === 2) renderStep2(setup);
-  if (setup.step === 3) renderStep3(setup);
 
   setText(el('step-1-validation'), validation.step1.join(' '));
-  setText(el('step-2-validation'), validation.step2);
-  setText(el('allotment-error'), validation.step3.allotmentMinutes || '');
-  setText(el('bank-cap-error'), validation.step3.bankCapMinutes || '');
+  setText(el('allotment-error'), validation.step2.allotmentMinutes || '');
+  setText(el('bank-cap-error'), validation.step2.bankCapMinutes || '');
 
-  const blocked = (setup.step === 1 && validation.step1.length > 0)
-    || (setup.step === 2 && validation.step2 !== '');
-  setDisabled(el('btn-setup-next'), blocked);
-  setDisabled(el('btn-start-game'), Object.keys(validation.step3).length > 0);
+  setDisabled(el('btn-setup-next'), setup.step === 1 && validation.step1.length > 0);
+  setDisabled(el('btn-start-game'), Object.keys(validation.step2).length > 0);
 }
 
 /**
@@ -1100,12 +1114,15 @@ export function renderSetup(setup, validation) {
  * @param {any} setup
  * @returns {void}
  */
-export function renderFactionPicker(seatIndex, setup) {
+export function renderFactionPicker(seatIndex, setup, boxes) {
   const grid = el('faction-grid');
   empty(grid);
   const spec = setup.seats[seatIndex];
   setText(el('faction-picker-title'), `Faction for seat ${seatIndex + 1}`);
+  // Only the boxes the table owns. `boxes` omitted means all of them.
+  const on = boxes instanceof Set ? boxes : null;
   for (const faction of FACTIONS) {
+    if (on !== null && !on.has(faction.box)) continue;
     const tile = clone('tpl-faction-tile');
     if (!tile || !grid) break;
     const owner = setup.seats.findIndex((s, i) => i !== seatIndex && s.factionId === faction.id);

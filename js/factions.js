@@ -157,7 +157,7 @@ const RAW_FACTIONS = [
   Object.freeze({ id: 2, name: 'Eyrie Dynasties', box: 'Base', colorName: 'Blue', colorHex: '#1B4DA8', glyph: 'ED', reach: 7, vagabond: false }),
   Object.freeze({ id: 3, name: 'Woodland Alliance', box: 'Base', colorName: 'Green', colorHex: '#33C63A', glyph: 'WA', reach: 3, vagabond: false }),
   Object.freeze({ id: 4, name: 'Vagabond', box: 'Base', colorName: 'Light gray', colorHex: '#9A9AA3', glyph: 'VB', reach: 5, vagabond: true }),
-  Object.freeze({ id: 5, name: 'Vagabond (2)', box: 'Base', colorName: 'Dark gray', colorHex: '#5A5A63', glyph: 'V2', reach: 5, vagabond: true }),
+  Object.freeze({ id: 5, name: 'Vagabond (2)', box: 'Riverfolk', colorName: 'Dark gray', colorHex: '#5A5A63', glyph: 'V2', reach: 5, vagabond: true }),
   Object.freeze({ id: 6, name: 'Lizard Cult', box: 'Riverfolk', colorName: 'Yellow', colorHex: '#E3E82A', glyph: 'LC', reach: 2, vagabond: false }),
   Object.freeze({ id: 7, name: 'Riverfolk Company', box: 'Riverfolk', colorName: 'Teal', colorHex: '#0ECADE', glyph: 'RC', reach: 5, vagabond: false }),
   Object.freeze({ id: 8, name: 'Underground Duchy', box: 'Underworld', colorName: 'Pink', colorHex: '#F6B3B0', glyph: 'UD', reach: 8, vagabond: false }),

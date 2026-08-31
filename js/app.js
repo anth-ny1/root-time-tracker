@@ -57,6 +57,45 @@ let pendingConfirm = null;
 /** The last roster seen this session, so a new game can pre-fill it (MN16). */
 let lastRosterSource = null;
 
+/**
+ * Which expansion boxes are on the table, chosen on the entry screen. Factions
+ * from an unchecked box are kept out of the draft entirely.
+ * @type {Set<string>}
+ */
+let enabledBoxes = new Set(FACTIONS.map((f) => f.box));
+
+/**
+ * The base game, which is never optional — you cannot play an expansion without
+ * it, so it is not offered as a choice and is always in `enabledBoxes`.
+ */
+const BASE_BOX = 'Base';
+
+/** Every box in roster order, with how many factions it brings. */
+function allBoxes() {
+  const seen = [];
+  for (const f of FACTIONS) {
+    const found = seen.find((b) => b.name === f.box);
+    if (found) found.count += 1;
+    else seen.push({ name: f.box, count: 1 });
+  }
+  return seen;
+}
+
+/** Just the expansions — what the entry screen actually lets you toggle. */
+function expansionBoxes() {
+  return allBoxes().filter((b) => b.name !== BASE_BOX);
+}
+
+/** @returns {Set<number>} Ids the table can actually draft from. */
+function allowedFactionIds() {
+  return new Set(FACTIONS.filter((f) => enabledBoxes.has(f.box)).map((f) => f.id));
+}
+
+/** @returns {number} Seats the enabled boxes can dress, capped at MAX_SEATS. */
+function maxSeats() {
+  return Math.min(E.MAX_SEATS, allowedFactionIds().size);
+}
+
 /** Per-control double-tap guard (13.11). @type {Map<string, number>} */
 const lastTap = new Map();
 
@@ -370,8 +409,12 @@ function render() {
   const now = Date.now();
   try {
     UI.setScreen(vs.screen);
+    if (vs.screen === 'idle') UI.renderBoxes(expansionBoxes(), enabledBoxes);
     UI.setPhase(vs.screen === 'setup' ? 'SETUP' : (game ? game.phase : 'IDLE'));
-    if (vs.screen === 'setup' && vs.setup) UI.renderSetup(vs.setup, setupValidation(vs.setup));
+    if (vs.screen === 'setup' && vs.setup) {
+      vs.setup.maxSeats = maxSeats();
+      UI.renderSetup(vs.setup, setupValidation(vs.setup));
+    }
     else if (vs.screen === 'play' && game) UI.renderPlay(game, now, vs);
     else if (vs.screen === 'stats' && game) UI.renderStats(game, now, vs);
   } catch (err) {
@@ -516,21 +559,12 @@ function pauseIfRunning() {
  * @param {Set<number>} [taken] Faction ids already spoken for.
  * @returns {{uid:string, factionId:number|null, nickname:string}}
  */
-function newSpec(taken) {
+function newSpec() {
   uidSeq += 1;
-  const spec = { uid: `u${uidSeq}`, factionId: null, nickname: '' };
-  // Pre-fill with the first faction nobody has claimed, in box order. A table
-  // that just wants to start playing taps through the wizard without opening a
-  // single picker; anyone who cares which faction they are still taps the seat
-  // and changes it.
-  if (taken instanceof Set) {
-    const free = FACTIONS.find((f) => !taken.has(f.id));
-    if (free) {
-      spec.factionId = free.id;
-      taken.add(free.id);
-    }
-  }
-  return spec;
+  // A new seat has no faction: it reads "Choose…" until somebody picks one.
+  // Pre-filling was quicker to tap through but put factions on the table that
+  // nobody had chosen, which is worse than one extra tap per seat.
+  return { uid: `u${uidSeq}`, factionId: null, nickname: '' };
 }
 
 /**
@@ -552,10 +586,13 @@ function rosterFrom(from) {
   lastRosterSource = {
     seats: from.seats.map((s) => ({ factionId: s.factionId, nickname: s.nickname || '' }))
   };
+  const allowed = allowedFactionIds();
   return from.seats.map((seat) => {
     const spec = newSpec();
     const faction = getFaction(Number(seat.factionId));
-    if (faction) spec.factionId = faction.id;
+    // A seat whose faction is no longer on the table comes back empty rather
+    // than smuggling an excluded faction into the new game.
+    if (faction && allowed.has(faction.id)) spec.factionId = faction.id;
     spec.nickname = String(seat.nickname || '').slice(0, E.MAX_NICKNAME);
     return spec;
   });
@@ -568,7 +605,7 @@ function rosterFrom(from) {
 function startSetup(seed) {
   const seats = (seed && seed.length >= E.MIN_SEATS && seed.length <= E.MAX_SEATS)
     ? seed
-    : (() => { const taken = new Set(); return [newSpec(taken), newSpec(taken), newSpec(taken), newSpec(taken)]; })();
+    : [newSpec(), newSpec(), newSpec(), newSpec()];
   vs.setup = {
     step: 1,
     seats,
@@ -583,17 +620,6 @@ function startSetup(seed) {
   vs.screen = 'setup';
   UI.setIdleNotice('');
   render();
-}
-
-/**
- * Keep the turn order consistent after the seat count changes.
- * @param {any} setup
- * @returns {void}
- */
-function syncOrder(setup) {
-  const ids = setup.seats.map((s) => s.uid);
-  setup.order = setup.order.filter((uid) => ids.includes(uid));
-  for (const uid of ids) if (!setup.order.includes(uid)) setup.order.push(uid);
 }
 
 /**
@@ -636,16 +662,15 @@ function tidySeatErrors(errors, seats) {
  * reach readout is deliberately NOT part of this: a low-reach table is a note,
  * never a blocker (R3.9).
  * @param {any} setup
- * @returns {{step1:string[], step2:string, step3:Record<string,string>}}
+ * @returns {{step1:string[], step2:Record<string,string>}}
  */
 function setupValidation(setup) {
   const specs = setup.seats.map(toSeatSpec);
   const seatCheck = E.validateSeatSpecs(specs);
-  const placed = setup.order.length;
   return {
+    // Two steps now: who is playing and in what order, then the clock.
     step1: seatCheck.ok ? [] : tidySeatErrors(seatCheck.errors, setup.seats),
-    step2: placed === setup.seats.length ? '' : 'Every player needs a place in the order.',
-    step3: E.validateSettings(setup.draft).errors
+    step2: E.validateSettings(setup.draft).errors
   };
 }
 
@@ -664,22 +689,27 @@ function setupValidation(setup) {
 function changeSeatCount(delta) {
   const setup = vs.setup;
   if (!setup) return;
+  // Fewer boxes means fewer factions, and every seat needs a distinct one.
+  if (delta > 0 && setup.seats.length >= maxSeats()) {
+    UI.showToast(`Only ${maxSeats()} factions are on the table.`, 2600);
+    return;
+  }
   // The rule itself — stash on the way out, pop on the way back in — lives in
   // the engine, so it is unit-tested; app.js only supplies the uid minting.
   const result = E.changeSeatRoster({
     seats: setup.seats,
     removed: setup.removed,
     delta,
-    createSeat: (factionId) => {
-      const spec = newSpec();
-      spec.factionId = factionId;
-      return spec;
+    createSeat: () => {
+      // The engine offers a free faction id here; a brand-new seat deliberately
+      // ignores it and starts empty. A seat coming back off the stash is a
+      // different path and keeps whatever it was configured with.
+      return newSpec();
     }
   });
   if (!result.changed) return;
   setup.seats = result.seats;
   setup.removed = result.removed;
-  syncOrder(setup);
   render();
 }
 
@@ -731,7 +761,7 @@ function openIdentityEditor(index) {
   const setup = vs.setup;
   if (!setup) return;
   setup.editingIndex = index;
-  UI.renderFactionPicker(index, setup);
+  UI.renderFactionPicker(index, setup, enabledBoxes);
   UI.openSheet('faction-picker', document.activeElement);
 }
 
@@ -784,7 +814,7 @@ function goToStep(step) {
     render();
     return;
   }
-  if (step > 3) return;
+  if (step > 2) return;
   setup.step = step;
   render();
 }
@@ -793,12 +823,9 @@ function goToStep(step) {
 function startGame() {
   const setup = vs.setup;
   if (!setup) return;
-  // Whoever sits at the top of the order is the first player — there is no
-  // separate rotation step any more.
-  const specs = setup.order
-    .map((uid) => setup.seats.find((s) => s.uid === uid))
-    .filter(Boolean)
-    .map(toSeatSpec);
+  // The seat list IS the turn order: it is dragged and shuffled in place on
+  // step 1, and whoever ends up on top is the first player.
+  const specs = setup.seats.map(toSeatSpec);
 
   const seatCheck = E.validateSeatSpecs(specs);
   if (!seatCheck.ok) {
@@ -1000,7 +1027,7 @@ function layoutDisplaced(to) {
  * @returns {void}
  */
 function wireOrderDrag() {
-  const list = el('order-list');
+  const list = el('seat-rows');
   if (!list) return;
 
   /** Drop every inline style the drag applied. */
@@ -1026,17 +1053,19 @@ function wireOrderDrag() {
       if (typeof ev.button === 'number' && ev.button !== 0) return;
       if (!vs.setup || !ev.target || !ev.target.closest) return;
       // The arrows are their own control and must not start a drag.
-      if (ev.target.closest('.btn-order-up, .btn-order-down')) return;
-      const row = ev.target.closest('.order-row');
+      // The identity and name buttons are their own controls; only the handle
+      // starts a drag, so a tap meant for the faction picker never lifts a row.
+      if (!ev.target.closest('.seat-row__handle')) return;
+      const row = ev.target.closest('.seat-row');
       if (!row) return;
-      const rows = Array.from(list.querySelectorAll('.order-row'));
+      const rows = Array.from(list.querySelectorAll('.seat-row'));
       if (rows.length < 2) return;
       cancelDrag();
       const fromIndex = rows.indexOf(row);
       const touch = ev.pointerType === 'touch' || ev.pointerType === 'pen';
       orderDrag = {
         pointerId: ev.pointerId,
-        uid: row.dataset.seatId,
+        uid: row.dataset.seatUid,
         row,
         rows,
         slots: rows.map((r) => {
@@ -1139,9 +1168,12 @@ function wireOrderDrag() {
           }
         }
         if (!setup || toIndex === fromIndex) { render(); return; }
-        const next = setup.order.filter((id) => id !== uid);
-        next.splice(toIndex, 0, uid);
-        setup.order = next;
+        const moved = setup.seats.find((sp) => sp.uid === uid);
+        if (moved) {
+          const next = setup.seats.filter((sp) => sp.uid !== uid);
+          next.splice(toIndex, 0, moved);
+          setup.seats = next;
+        }
         render();
       };
 
@@ -1186,7 +1218,7 @@ function reducedMotion() {
 /**
  * Change the turn order and let the list animate from its old arrangement to
  * the new one, rather than snapping.
- * @param {() => void} mutate Reorders `vs.setup.order`.
+ * @param {() => void} mutate Reorders `vs.setup.seats`.
  * @returns {void}
  */
 function animateOrderChange(mutate) {
@@ -1204,6 +1236,18 @@ function animateOrderChange(mutate) {
 function wireEvents() {
   // ── IDLE ──
   on('btn-new-game', () => startSetup(rosterFrom(lastRosterSource)));
+  onEvent('box-list', 'change', (ev) => {
+    const check = ev.target && ev.target.closest ? ev.target.closest('.box-row__check') : null;
+    if (!check) return;
+    const name = check.value;
+    if (check.checked) enabledBoxes.add(name);
+    else enabledBoxes.delete(name);
+    // The base game is not a checkbox and never leaves the set, so the roster
+    // can never empty out and no rescue is needed here.
+    enabledBoxes.add(BASE_BOX);
+    S.saveBoxes(Array.from(enabledBoxes));
+    render();
+  });
 
   // ── SETUP: step 1 ──
   on('btn-seat-count-dec', () => changeSeatCount(-1));
@@ -1253,39 +1297,40 @@ function wireEvents() {
     }
   });
 
-  // ── SETUP: step 2 ──
-  onEvent('order-list', 'click', (ev) => {
+  // ── SETUP: turn order, on the same screen as the seats ──
+  // The handle is a real button, so it is also the keyboard path: drag alone
+  // would leave anyone not using a pointer with no way to reorder.
+  onEvent('seat-rows', 'keydown', (ev) => {
     const setup = vs.setup;
-    const row = closestFrom(ev, '.order-row');
-    if (!setup || !row) return;
-    const uid = row.getAttribute('data-seat-id');
-    const index = setup.order.indexOf(uid);
-    if (index < 0) return;
-    let target = index;
-    if (closestFrom(ev, '.btn-order-up')) target = index - 1;
-    else if (closestFrom(ev, '.btn-order-down')) target = index + 1;
-    if (target === index || target < 0 || target >= setup.order.length) return;
-    // The two rows trade places by animating past each other, not by snapping.
+    const handle = ev.target && ev.target.closest ? ev.target.closest('.seat-row__handle') : null;
+    if (!setup || !handle) return;
+    const step = ev.key === 'ArrowUp' ? -1 : (ev.key === 'ArrowDown' ? 1 : 0);
+    if (step === 0) return;
+    ev.preventDefault();
+    const row = handle.closest('.seat-row');
+    const uid = row && row.dataset.seatUid;
+    const from = setup.seats.findIndex((sp) => sp.uid === uid);
+    const to = from + step;
+    if (from < 0 || to < 0 || to >= setup.seats.length) return;
     animateOrderChange(() => {
-      const next = setup.order.slice();
-      next[index] = next[target];
-      next[target] = uid;
-      setup.order = next;
+      const next = setup.seats.slice();
+      [next[from], next[to]] = [next[to], next[from]];
+      setup.seats = next;
     });
-    // Keep the pressed arrow under the finger for a run of taps.
-    const moved = el('order-list');
-    const again = moved && moved.children[target];
-    const btn = again && again.querySelector(target < index ? '.btn-order-up' : '.btn-order-down');
-    if (btn && !btn.disabled) btn.focus();
+    // Keep focus on the seat that moved, so a run of presses keeps working.
+    const list = el('seat-rows');
+    const again = list && list.children[to];
+    const btn = again && again.querySelector('.seat-row__handle');
+    if (btn) btn.focus();
   });
   wireOrderDrag();
   on('btn-shuffle-order', () => {
     const setup = vs.setup;
     if (!setup) return;
-    animateOrderChange(() => { setup.order = E.shuffle(setup.order, rng); });
+    animateOrderChange(() => { setup.seats = E.shuffle(setup.seats, rng); });
     UI.showToast('Order shuffled.', 1800);
   });
-  // ── SETUP: step 3 · timer & alerts ──
+  // ── SETUP: step 2 · timer & alerts ──
   onEvent('allotment-input', 'input', (ev) => {
     patchSettings({ allotmentMinutes: numberFrom(ev.target, 3) });
   });
@@ -1547,6 +1592,14 @@ function wireEvents() {
 function boot() {
   UI.initUi();
   wireEvents();
+
+  const savedBoxes = S.loadBoxes();
+  if (savedBoxes) {
+    const known = new Set(FACTIONS.map((f) => f.box));
+    const kept = savedBoxes.filter((n) => known.has(n));
+    enabledBoxes = new Set(kept);
+    enabledBoxes.add(BASE_BOX);
+  }
 
   const loadedSettings = S.loadSettings();
   defaultSettings = loadedSettings.settings;

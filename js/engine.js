@@ -611,11 +611,16 @@ export function validateSeatSpecs(seatSpecs) {
  * @returns {number|null} `null` only if all fourteen are taken, which cannot
  *   happen with six seats.
  */
-export function firstFreeFactionId(takenIds) {
+export function firstFreeFactionId(takenIds, allowedIds) {
   const taken = new Set(
     (Array.isArray(takenIds) ? takenIds : []).filter((n) => typeof n === 'number')
   );
-  const free = FACTIONS.find((f) => !taken.has(f.id));
+  // `allowedIds` narrows the roster to the boxes the table actually owns.
+  // Omitted means the whole roster, so every existing caller is unaffected.
+  const allowed = allowedIds instanceof Set
+    ? allowedIds
+    : (Array.isArray(allowedIds) ? new Set(allowedIds) : null);
+  const free = FACTIONS.find((f) => !taken.has(f.id) && (allowed === null || allowed.has(f.id)));
   return free ? free.id : null;
 }
 
@@ -658,8 +663,13 @@ export function changeSeatRoster({ seats, removed = [], delta, createSeat }) {
   const recycled = stash.pop();
   if (recycled !== undefined) {
     const seat = { ...recycled };
-    if (typeof seat.factionId !== 'number' || taken.includes(seat.factionId)) {
-      seat.factionId = firstFreeFactionId(taken);
+    // A restored seat keeps whatever it was configured with, and otherwise
+    // comes back UNSET rather than being handed a faction nobody picked:
+    // a seat with no identity reads "Choose…" and blocks the step, which is
+    // the honest state. Only a clash — its faction was claimed while it was
+    // stashed — clears it.
+    if (typeof seat.factionId === 'number' && taken.includes(seat.factionId)) {
+      seat.factionId = null;
     }
     current.push(seat);
     return { seats: current, removed: stash, changed: true, restored: true };
