@@ -1,0 +1,18 @@
+# macOS Finder droppings — never wanted in the repo, never wanted in the bucket.
+.DS_Store
+**/.DS_Store
+
+# Local screenshot scratch from browser verification runs.
+.shots/
+
+# Dependencies. The site itself has none; this is CDK's.
+node_modules/
+
+# CDK synth output.
+infra/cdk.out/
+
+# tsc emits next to the sources it compiles (see infra/tsconfig.json).
+infra/bin/*.js
+infra/bin/*.d.ts
+infra/lib/*.js
+infra/lib/*.d.ts
