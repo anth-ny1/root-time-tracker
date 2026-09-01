@@ -2247,7 +2247,7 @@ button,
   color: var(--text);
   line-height: 1;
 }
-.seat-row__grip { font-size: 13px; line-height: 1; opacity: .55; }
+.seat-row__grip { font-size: 23px; line-height: 1; opacity: .55; }
 .seat-rows[data-dragging="true"] { touch-action: none; }
 .seat-rows[data-dragging="true"] .seat-row__handle { cursor: grabbing; }
 /* Same motion the order list used: the lifted row tracks the pointer, the rows

@@ -111,3 +111,8 @@ bootstrap: $(INFRA)/node_modules
 deploy: check $(INFRA)/node_modules
 	@$(CDKRUN) deploy $(CDKFLAGS) $(CONTEXT)
 	@echo "Deployed to https://$(BUCKET)"
+
+get-distribution: 
+	@aws cloudfront list-distributions \
+	--query "DistributionList.Items[?Aliases.Items[?@=='roottimer.com']].[Id,DomainName]" \
+	--output text
